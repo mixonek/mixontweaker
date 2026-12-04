@@ -15,7 +15,8 @@ public sealed class DocsTests
     public void TweaksMarkdownIsUpToDate()
     {
         var file = FindDocs();
-        var text = File.ReadAllText(file);
+        // Git may check the file out with CRLF line endings on Windows; compare the content only.
+        var text = File.ReadAllText(file).Replace("\r\n", "\n", StringComparison.Ordinal);
         var start = text.IndexOf(Start, StringComparison.Ordinal);
         var end = text.IndexOf(End, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start, "Table markers are missing in docs/TWEAKS.md");
