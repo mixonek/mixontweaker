@@ -68,7 +68,7 @@ public sealed record CommandSpec(string FileName, string Arguments)
     /// <summary>When false the output is not copied into the log (still returned).</summary>
     public bool LogOutput { get; init; } = true;
 
-    public string Describe() => DisplayName ?? $"{FileName} {Arguments}".Trim();
+    public string Describe() => DisplayName ?? $"{Path.GetFileName(FileName)} {Arguments}".Trim();
 
     /// <summary>Path of Windows PowerShell 5.1.</summary>
     public static string PowerShellPath =>
