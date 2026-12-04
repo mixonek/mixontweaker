@@ -1,0 +1,169 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:MixonTweaks.ViewModels">
+
+    <!-- Home -->
+    <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel>
+                <TextBlock Text="MixonTweaks" Style="{StaticResource Text.PageTitle}" FontSize="32" />
+                <TextBlock Text="Privacy, performance and debloat for Windows 10 and 11. Every change is backed up and can be reverted."
+                           Style="{StaticResource Text.Subtitle}" Margin="0,4,0,20" />
+
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding IsFallbackFolder, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Data folder moved" Style="{StaticResource Text.CardTitle}" />
+                        <TextBlock Text="{Binding FallbackText}" Style="{StaticResource Text.Body}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <UniformGrid Columns="3" Margin="-4,0,-4,16">
+                    <Border Style="{StaticResource Card}" Margin="4">
+                        <StackPanel>
+                            <TextBlock Text="This PC" Style="{StaticResource Text.Small}" />
+                            <TextBlock Text="{Binding WindowsText}" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,2" />
+                            <TextBlock Text="{Binding BuildText}" Style="{StaticResource Text.Body}" />
+                            <TextBlock Text="{Binding DeviceText}" Style="{StaticResource Text.Body}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="4">
+                        <StackPanel>
+                            <TextBlock Text="Tweaks" Style="{StaticResource Text.Small}" />
+                            <TextBlock FontSize="20" FontWeight="SemiBold" Margin="0,4,0,2">
+                                <Run Text="{Binding Main.AppliedCount, Mode=OneWay}" /><Run Text=" applied" />
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Text.Body}">
+                                <Run Text="{Binding AvailableTweaks, Mode=OneWay}" /><Run Text=" of " /><Run Text="{Binding TotalTweaks, Mode=OneWay}" /><Run Text=" tweaks are available on this PC" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding Main.DetectText}" Style="{StaticResource Text.Small}" Visibility="{Binding Main.IsDetecting, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="4">
+                        <StackPanel>
+                            <TextBlock Text="Backups" Style="{StaticResource Text.Small}" />
+                            <TextBlock FontSize="20" FontWeight="SemiBold" Margin="0,4,0,2">
+                                <Run Text="{Binding BackupCount, Mode=OneWay}" /><Run Text=" saved" />
+                            </TextBlock>
+                            <TextBlock Text="Original values of every applied tweak, used by Revert." Style="{StaticResource Text.Body}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <TextBlock Text="Quick actions" Style="{StaticResource Text.Section}" />
+                <WrapPanel Margin="0,0,0,20">
+                    <Button Content="Presets" Style="{StaticResource Button.Primary}" Margin="0,0,8,8"
+                            Command="{Binding OpenCommand}" CommandParameter="{Binding PresetsPage}" />
+                    <Button Content="Create a restore point now" Command="{Binding CreateRestorePointCommand}" Margin="0,0,8,8" />
+                    <Button Content="Open data folder" Margin="0,0,8,8"
+                            Command="{Binding Main.OpenDataFolderCommand}" CommandParameter="Root" />
+                    <Button Content="Open logs" Margin="0,0,8,8"
+                            Command="{Binding Main.OpenDataFolderCommand}" CommandParameter="Logs" />
+                    <Button Content="Show live log" Margin="0,0,8,8" Command="{Binding Main.ToggleLogCommand}" />
+                </WrapPanel>
+
+                <TextBlock Text="Categories" Style="{StaticResource Text.Section}" />
+                <ItemsControl ItemsSource="{Binding Tiles}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:HomeTile}">
+                            <Button Width="290" Height="96" Margin="0,0,8,8" Padding="14,10" HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding Page}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="20" VerticalAlignment="Top" Margin="0,2,12,0" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" />
+                                        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Small}" Margin="0,3,0,0" MaxHeight="48" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Style="{StaticResource Text.Small}" Margin="0,12,0,0">
+                    <Run Text="Data folder: " /><Run Text="{Binding DataFolder, Mode=OneWay}" />
+                </TextBlock>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Settings & About -->
+    <DataTemplate DataType="{x:Type vm:AboutViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel MaxWidth="960" HorizontalAlignment="Left">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <TextBlock Text="Settings" Style="{StaticResource Text.Section}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <CheckBox IsChecked="{Binding CreateRestorePoint}" Margin="0,0,0,4">
+                            <TextBlock Text="Create a System Restore point before the first change in each session" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock Text="Independent of this, MixonTweaks always saves the original value of everything it changes." Style="{StaticResource Text.Small}" Margin="26,0,0,12" />
+
+                        <CheckBox IsChecked="{Binding ConfirmHighRisk}" Margin="0,0,0,4">
+                            <TextBlock Text="Ask before applying high-risk tweaks and list what they change" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock Text="Recommended. High-risk tweaks can break features you might use." Style="{StaticResource Text.Small}" Margin="26,0,0,12" />
+
+                        <CheckBox IsChecked="{Binding RemoveForAllUsers}" Margin="0,0,0,4">
+                            <TextBlock Text="Remove apps for all users (and for new users)" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock Text="Off: apps are removed for your account only, and from the image so new accounts do not get them. On: also removed from every other account on this PC." Style="{StaticResource Text.Small}" Margin="26,0,0,12" />
+
+                        <CheckBox IsChecked="{Binding AutoRestartExplorer}" Margin="0,0,0,4">
+                            <TextBlock Text="Restart Explorer automatically after applying a batch that needs it" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock Text="The taskbar and open Explorer windows disappear for a few seconds." Style="{StaticResource Text.Small}" Margin="26,0,0,16" />
+
+                        <TextBlock Text="Extra protected apps" Style="{StaticResource Text.CardTitle}" />
+                        <TextBlock Text="Package names (one per line, * allowed) that are never removed, in addition to the built-in list below. Stored in Config\protected-apps.json."
+                                   Style="{StaticResource Text.Small}" Margin="0,2,0,6" />
+                        <TextBox Text="{Binding ProtectedAppsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" Height="96"
+                                 VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource F.Mono}" Tag="Contoso.App*" />
+                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,8,0,0">
+                            <Run Text="Always protected: " /><Run Text="{Binding BuiltInProtected, Mode=OneWay}" />
+                        </TextBlock>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Content="Save settings" Style="{StaticResource Button.Primary}" Command="{Binding SaveCommand}" Margin="0,0,8,0" />
+                            <Button Content="Discard changes" Command="{Binding ReloadCommand}" Margin="0,0,12,0" />
+                            <TextBlock Text="{Binding SavedText}" Style="{StaticResource Text.Body}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="About" Style="{StaticResource Text.Section}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="MixonTweaks" Style="{StaticResource Text.CardTitle}" FontSize="16" />
+                        <TextBlock Text="Made by Mixon. Released under the MIT License." Style="{StaticResource Text.Body}" Margin="0,4,0,10" />
+                        <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,6"
+                                   Text="How it works: before a tweak changes anything, the current value (including &quot;did not exist&quot;) is saved in Backups. Revert restores exactly that value. If a step fails or you cancel, the steps already done are rolled back. Status is read from the system, not remembered." />
+                        <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,6"
+                                   Text="What it never does: no activators, license changes or cracks; no downloads from unofficial sources (programs come only from the official winget source); no tweaks that Windows ignores, such as turning off Defender while Tamper Protection is on." />
+                        <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,6"
+                                   Text="The selection of options was inspired by the public option lists of Chris Titus Tech's WinUtil and Raphire's Win11Debloat. The code of MixonTweaks is original." />
+                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,6,0,0">
+                            <Run Text="Data folder: " /><Run Text="{Binding DataFolder, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="License" Style="{StaticResource Text.Section}" />
+                <Border Style="{StaticResource Card}">
+                    <TextBlock Text="{Binding LicenseText}" Style="{StaticResource Text.Mono}" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+</ResourceDictionary>

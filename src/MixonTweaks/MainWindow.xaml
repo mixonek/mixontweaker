@@ -1,0 +1,204 @@
+<Window x:Class="MixonTweaks.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:MixonTweaks.ViewModels"
+        xmlns:logging="clr-namespace:MixonTweaks.Core.Logging"
+        Title="MixonTweaks" Width="1320" Height="860" MinWidth="1040" MinHeight="660"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource B.Background}"
+        Foreground="{StaticResource B.Text}" FontFamily="{StaticResource F.Text}" FontSize="13"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Icon="pack://application:,,,/Assets/MixonTweaks.ico">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <CollectionViewSource x:Key="NavSource" Source="{Binding NavItems}">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Section" />
+            </CollectionViewSource.GroupDescriptions>
+        </CollectionViewSource>
+    </Window.Resources>
+
+    <Window.InputBindings>
+        <KeyBinding Key="L" Modifiers="Ctrl" Command="{Binding ToggleLogCommand}" />
+    </Window.InputBindings>
+
+    <Border x:Name="Root" BorderBrush="{StaticResource B.Border}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Title bar -->
+            <Grid Background="{StaticResource B.Sidebar}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="232" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/MixonTweaks.ico" Width="18" Height="18" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="MixonTweaks" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Grid Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Width="460" Margin="16,0,0,0">
+                    <TextBox x:Name="SearchBox" WindowChrome.IsHitTestVisibleInChrome="True" Height="30" Padding="30,3,30,3"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" Tag="Search all tweaks  (Ctrl+F)" />
+                    <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource B.TextFaint}" HorizontalAlignment="Left" Margin="10,0,0,0" IsHitTestVisible="False" />
+                    <Button Style="{StaticResource Button.Ghost}" HorizontalAlignment="Right" Margin="0,0,2,0" Padding="8,2" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding ClearSearchCommand}" ToolTip="Clear search (Esc)"
+                            Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="10" />
+                    </Button>
+                </Grid>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Border Style="{StaticResource Badge}" Margin="0,0,12,0" ToolTip="MixonTweaks runs with administrator rights">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7EF;" Style="{StaticResource Icon}" FontSize="11" Margin="0,0,6,0" />
+                            <TextBlock Text="Administrator" Style="{StaticResource Badge.Text}" Foreground="{StaticResource B.Text}" />
+                        </StackPanel>
+                    </Border>
+                    <Button Style="{StaticResource Button.Icon}" WindowChrome.IsHitTestVisibleInChrome="True" Command="{Binding ToggleLogCommand}" ToolTip="Live log (Ctrl+L)" FontSize="14" Content="&#xE9F9;" />
+                    <Button x:Name="MinimizeButton" Style="{StaticResource Button.Icon}" WindowChrome.IsHitTestVisibleInChrome="True" Content="&#xE921;" Click="OnMinimize" ToolTip="Minimize" />
+                    <Button x:Name="MaximizeButton" Style="{StaticResource Button.Icon}" WindowChrome.IsHitTestVisibleInChrome="True" Content="&#xE922;" Click="OnMaximize" ToolTip="Maximize" />
+                    <Button Style="{StaticResource Button.Close}" WindowChrome.IsHitTestVisibleInChrome="True" Content="&#xE8BB;" Click="OnClose" ToolTip="Close" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Body -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="232" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Sidebar -->
+                <Border Background="{StaticResource B.Sidebar}" BorderBrush="{StaticResource B.Border}" BorderThickness="0,0,1,0">
+                    <ListBox ItemsSource="{Binding Source={StaticResource NavSource}}" SelectedItem="{Binding SelectedNavItem}"
+                             Background="Transparent" BorderThickness="0" Padding="0,8,0,8" ItemContainerStyle="{StaticResource Nav.Item}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" FocusVisualStyle="{x:Null}">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock x:Name="Header" Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource B.TextFaint}" Margin="20,14,0,6" />
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Name}" Value="">
+                                                <Setter TargetName="Header" Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:PageViewModel}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="15" Width="20" Margin="0,0,12,0"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+
+                <!-- Page -->
+                <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" Margin="28,22,20,0" Focusable="False" />
+
+                <!-- Live log (slides in from the right) -->
+                <Border x:Name="LogPanel" Grid.Column="1" Width="580" HorizontalAlignment="Right" Background="{StaticResource B.Sidebar}"
+                        BorderBrush="{StaticResource B.BorderStrong}" BorderThickness="1,0,0,0" Visibility="Collapsed">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="LogShift" X="580" />
+                    </Border.RenderTransform>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid Margin="16,12,8,8">
+                            <TextBlock Text="Live log" Style="{StaticResource Text.Section}" Margin="0" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="Copy" Style="{StaticResource Button.Ghost}" Command="{Binding CopyLogCommand}" />
+                                <Button Content="Open log file" Style="{StaticResource Button.Ghost}" Command="{Binding OpenLogFileCommand}" />
+                                <Button Content="Clear view" Style="{StaticResource Button.Ghost}" Command="{Binding ClearLogViewCommand}" ToolTip="Clears this panel only; the log file keeps everything" />
+                                <Button Style="{StaticResource Button.Ghost}" Command="{Binding ToggleLogCommand}" ToolTip="Close (Ctrl+L)">
+                                    <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="11" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <ListBox x:Name="LogList" Grid.Row="1" ItemsSource="{Binding LogEntries}" Background="Transparent" BorderThickness="0" Padding="12,0,4,8"
+                                 ItemContainerStyle="{StaticResource Plain.Item}"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type logging:LogEntry}">
+                                    <TextBlock x:Name="Line" Text="{Binding Text}" FontFamily="{StaticResource F.Mono}" FontSize="11.5" TextWrapping="Wrap"
+                                               Foreground="{StaticResource B.TextDim}" Margin="0,1" />
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Level}" Value="{x:Static logging:LogLevel.Warn}">
+                                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource B.Text}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Level}" Value="{x:Static logging:LogLevel.Error}">
+                                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource B.AccentText}" />
+                                            <Setter TargetName="Line" Property="Background" Value="{StaticResource B.Accent}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Bottom bar -->
+            <Border Grid.Row="2" Background="{StaticResource B.Sidebar}" BorderBrush="{StaticResource B.Border}" BorderThickness="0,1,0,0" Padding="16,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectionText}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="150" />
+                        <Button Content="Clear" Style="{StaticResource Button.Ghost}" Command="{Binding ClearSelectionCommand}" Margin="4,0,0,0"
+                                Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <Grid Grid.Column="1" Margin="24,0">
+                        <!-- Busy: progress + text -->
+                        <StackPanel VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Text.Body}" Foreground="{StaticResource B.Text}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,0,6" />
+                            <ProgressBar Value="{Binding ProgressValue, Mode=OneWay}" Maximum="100" IsIndeterminate="{Binding IsIndeterminate}" />
+                        </StackPanel>
+                        <!-- Idle: background detection or pending restart -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                            <TextBlock Text="{Binding DetectText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                       Visibility="{Binding IsDetecting, Converter={StaticResource BoolToVis}}" />
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding PendingRestartText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <Button Content="{Binding PendingRestartAction}" Command="{Binding RunPendingRestartCommand}" Padding="10,3" Margin="0,0,4,0" />
+                                <Button Content="Later" Style="{StaticResource Button.Ghost}" Command="{Binding DismissRestartCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,0" MinWidth="90"
+                                Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="Revert selected" Command="{Binding RevertSelectedCommand}" Margin="0,0,8,0" MinWidth="130" />
+                        <Button Content="Apply selected" Style="{StaticResource Button.Primary}" Command="{Binding ApplySelectedCommand}" MinWidth="130" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

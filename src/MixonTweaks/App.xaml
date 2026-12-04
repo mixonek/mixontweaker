@@ -1,0 +1,21 @@
+<Application x:Class="MixonTweaks.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MixonTweaks.Controls"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Theme.xaml" />
+                <ResourceDictionary>
+                    <controls:BoolToVisibilityConverter x:Key="BoolToVis" />
+                    <controls:HasValueToVisibilityConverter x:Key="HasValueToVis" />
+                    <controls:InverseBoolConverter x:Key="InverseBool" />
+                </ResourceDictionary>
+                <ResourceDictionary Source="Views/CardTemplates.xaml" />
+                <ResourceDictionary Source="Views/PageTemplates.xaml" />
+                <ResourceDictionary Source="Views/HomeTemplates.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

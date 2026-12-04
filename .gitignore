@@ -1,0 +1,20 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+
+# Packages made by build.bat
+/MixonTweaks/
+/MixonTweaks.zip
+/MixonTweaks-light.zip
+
+# Data folder created next to the exe when running from the repo
+MixonTweaksFiles/
+
+# IDE files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo

@@ -1,0 +1,520 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:MixonTweaks.ViewModels"
+                    xmlns:svc="clr-namespace:MixonTweaks.Core.Services"
+                    xmlns:views="clr-namespace:MixonTweaks.Views">
+
+    <!-- Page header (title + subtitle) -->
+    <DataTemplate x:Key="PageHeader" DataType="{x:Type vm:PageViewModel}">
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.PageTitle}" />
+            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Subtitle}" Margin="0,4,0,0" MaxWidth="900" HorizontalAlignment="Left" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Small one-shot tool tile (used in compact rows) -->
+    <DataTemplate x:Key="OperationTile" DataType="{x:Type vm:OperationItemViewModel}">
+        <Border Style="{StaticResource Card}" Width="300" Margin="0,0,8,8" Padding="14,12">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" Margin="0,0,10,0" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Small}" Margin="0,6,0,8" />
+                <TextBlock Text="{Binding ResultText}" Style="{StaticResource Text.Body}" Foreground="{StaticResource B.Text}" Margin="0,0,0,8"
+                           Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}" />
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Run" Command="{Binding RunCommand}" MinWidth="80" />
+                    <Button Content="Open result" Style="{StaticResource Button.Ghost}" Command="{Binding OpenOutputCommand}" Margin="8,0,0,0"
+                            Visibility="{Binding HasOutputPath, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
+    <!-- Tweak category page -->
+    <DataTemplate DataType="{x:Type vm:TweakPageViewModel}">
+        <DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="{Binding HasQuickSelections, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding QuickSelectTitle}" Style="{StaticResource Text.Section}" />
+                <TextBlock Text="{Binding QuickSelectNote}" Style="{StaticResource Text.Small}" Margin="0,-4,0,8" />
+                <ItemsControl ItemsSource="{Binding QuickSelections}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:PresetChoice}">
+                            <Button Margin="0,0,8,8" Padding="14,8" HorizontalContentAlignment="Left" Width="260"
+                                    Command="{Binding DataContext.SelectPresetCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                <StackPanel>
+                                    <TextBlock>
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " Foreground="{StaticResource B.TextFaint}" /><Run Text="{Binding Count, Mode=OneWay}" Foreground="{StaticResource B.TextDim}" /><Run Text=" " /><Run Text="{Binding Noun, Mode=OneWay}" Foreground="{StaticResource B.TextDim}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Small}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Operations}" ItemTemplate="{StaticResource OperationTile}" Margin="0,0,0,8"
+                          Visibility="{Binding HasOperations, Converter={StaticResource BoolToVis}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <views:TweakListView DataContext="{Binding List}" />
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Search results -->
+    <DataTemplate DataType="{x:Type vm:SearchPageViewModel}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                <TextBlock Style="{StaticResource Text.PageTitle}">
+                    <Run Text="Results for “" /><Run Text="{Binding Query, Mode=OneWay}" /><Run Text="”" />
+                </TextBlock>
+                <TextBlock Text="Matching name, description, group or id in every category. Press Esc to clear the search." Style="{StaticResource Text.Subtitle}" Margin="0,4,0,0" />
+            </StackPanel>
+            <views:TweakListView DataContext="{Binding List}" ShowCategory="True" />
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Network & IP -->
+    <DataTemplate DataType="{x:Type vm:NetworkViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Message, Converter={StaticResource HasValueToVis}}">
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Body}" Foreground="{StaticResource B.Text}" />
+                </Border>
+
+                <TextBlock Text="Adapter" Style="{StaticResource Text.Section}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <ComboBox ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" MaxWidth="520" HorizontalAlignment="Left" MinWidth="360">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type svc:NetworkAdapter}">
+                                        <TextBlock>
+                                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " Foreground="{StaticResource B.TextFaint}" /><Run Text="{Binding Status, Mode=OneWay}" Foreground="{StaticResource B.TextDim}" />
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Grid Margin="0,12,0,0" Visibility="{Binding HasAdapter, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Device" Style="{StaticResource Text.Small}" />
+                                <TextBlock Grid.Column="1" Text="{Binding SelectedAdapter.Description}" Style="{StaticResource Text.Body}" />
+                                <TextBlock Grid.Row="1" Text="IPv4 address" Style="{StaticResource Text.Small}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedAdapter.AddressDisplay}" Style="{StaticResource Text.Body}" />
+                                <TextBlock Grid.Row="2" Text="Gateway" Style="{StaticResource Text.Small}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedAdapter.Gateway, TargetNullValue='none'}" Style="{StaticResource Text.Body}" />
+                                <TextBlock Grid.Row="3" Text="DNS servers" Style="{StaticResource Text.Small}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedAdapter.DnsDisplay}" Style="{StaticResource Text.Body}" />
+                                <TextBlock Grid.Row="4" Text="MAC address" Style="{StaticResource Text.Small}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedAdapter.Mac}" Style="{StaticResource Text.Body}" />
+                                <TextBlock Grid.Row="5" Text="Link speed" Style="{StaticResource Text.Small}" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SelectedAdapter.LinkSpeed}" Style="{StaticResource Text.Body}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                            <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,0,6" />
+                            <Button Content="Restore original" Command="{Binding RestoreOriginalCommand}"
+                                    Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Restore the IP and DNS settings saved before MixonTweaks first changed this adapter" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <TextBlock Text="DNS" Style="{StaticResource Text.Section}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" IsEnabled="{Binding HasAdapter}">
+                    <StackPanel>
+                        <ComboBox ItemsSource="{Binding DnsChoices}" SelectedItem="{Binding SelectedDns}" MinWidth="360" HorizontalAlignment="Left">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:DnsChoice}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Small}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <CheckBox Content="Also set IPv6 DNS servers" IsChecked="{Binding IncludeIPv6}" Margin="0,0,16,0" />
+                            <Button Content="Apply DNS" Style="{StaticResource Button.Primary}" Command="{Binding ApplyDnsCommand}" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,8,0,0"
+                                   Text="The original DNS settings of the adapter are saved the first time you change them, so they can be restored." />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="IPv4 address" Style="{StaticResource Text.Section}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" IsEnabled="{Binding HasAdapter}">
+                    <StackPanel>
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="IP address" Style="{StaticResource Text.Small}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding StaticIp, UpdateSourceTrigger=PropertyChanged}" Width="160" Tag="192.168.1.50" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="Subnet (prefix or mask)" Style="{StaticResource Text.Small}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding StaticMask, UpdateSourceTrigger=PropertyChanged}" Width="160" Tag="24" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="Gateway" Style="{StaticResource Text.Small}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding StaticGateway, UpdateSourceTrigger=PropertyChanged}" Width="160" Tag="192.168.1.1" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="Preferred DNS" Style="{StaticResource Text.Small}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding StaticDns1, UpdateSourceTrigger=PropertyChanged}" Width="160" Tag="1.1.1.1" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="Alternate DNS" Style="{StaticResource Text.Small}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding StaticDns2, UpdateSourceTrigger=PropertyChanged}" Width="160" Tag="1.0.0.1" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button Content="Set static address" Style="{StaticResource Button.Primary}" Command="{Binding ApplyStaticCommand}" Margin="0,0,8,0" />
+                            <Button Content="Get address automatically (DHCP)" Command="{Binding UseDhcpCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Quick fixes" Style="{StaticResource Text.Section}" />
+                <ItemsControl ItemsSource="{Binding Operations}" ItemTemplate="{StaticResource OperationTile}" Margin="0,0,0,8">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <TextBlock Text="TCP/IP tweaks" Style="{StaticResource Text.Section}" />
+                <ItemsControl ItemsSource="{Binding List.View}" ItemTemplate="{StaticResource TweakCard}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Cleanup -->
+    <DataTemplate DataType="{x:Type vm:CleanupViewModel}">
+        <DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                <Button Content="Scan again" Command="{Binding ScanCommand}" Margin="0,0,8,0" />
+                <Button Content="Select recommended" Command="{Binding SelectRecommendedCommand}" Margin="0,0,8,0" />
+                <Button Content="Clean selected" Style="{StaticResource Button.Primary}" Command="{Binding CleanCommand}" />
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TotalText}" Style="{StaticResource Text.Body}" Margin="0,4,0,12" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+                <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:CleanupItemViewModel}">
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Top" Margin="0,2,14,0" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.CardTitle}" />
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Body}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding ResultText}" Style="{StaticResource Text.Body}" Foreground="{StaticResource B.Text}" Margin="0,6,0,0"
+                                                   Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="14" FontWeight="SemiBold" Margin="16,0,0,0" VerticalAlignment="Top" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Repair -->
+    <DataTemplate DataType="{x:Type vm:RepairViewModel}">
+        <DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <ItemsControl Style="{StaticResource VirtualList}" ItemsSource="{Binding View}" Padding="0,0,8,16">
+                <ItemsControl.GroupStyle>
+                    <GroupStyle HeaderTemplate="{StaticResource GroupHeader}" />
+                </ItemsControl.GroupStyle>
+            </ItemsControl>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Startup apps -->
+    <DataTemplate DataType="{x:Type vm:StartupAppsViewModel}">
+        <DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
+                <Button Content="Open my Startup folder" Command="{Binding OpenUserFolderCommand}" Margin="0,0,8,0" />
+                <Button Content="Open all users' Startup folder" Command="{Binding OpenCommonFolderCommand}" />
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" Style="{StaticResource Text.Body}" Margin="0,4,0,12" />
+            <ItemsControl Style="{StaticResource VirtualList}" ItemsSource="{Binding Items}" Padding="0,0,8,16">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:StartupItemViewModel}">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text.CardTitle}" />
+                                    <TextBlock Text="{Binding Command}" Style="{StaticResource Text.Mono}" Margin="0,4,0,4" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                               ToolTip="{Binding Command}" />
+                                    <TextBlock Style="{StaticResource Text.Small}">
+                                        <Run Text="{Binding Scope, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Location, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" Style="{StaticResource Toggle.Switch}" IsChecked="{Binding IsEnabled}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                          ToolTip="Start with Windows" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- App installer -->
+    <DataTemplate DataType="{x:Type vm:AppInstallerViewModel}">
+        <DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding WingetMissing, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="winget is not available" Style="{StaticResource Text.CardTitle}" />
+                    <TextBlock Text="Programs are installed only with winget (Microsoft App Installer). Install or update App Installer from the Microsoft Store, then press Refresh."
+                               Style="{StaticResource Text.Body}" Margin="0,4,0,8" />
+                    <Button Content="Open App Installer in the Microsoft Store" Command="{Binding OpenAppInstallerInStoreCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="Search programs" Width="260" Margin="0,0,12,6" />
+                <CheckBox Content="Installed only" IsChecked="{Binding InstalledOnly}" Margin="0,0,16,6" />
+                <Button Content="Install selected" Style="{StaticResource Button.Primary}" Command="{Binding InstallSelectedCommand}" Margin="0,0,6,6" />
+                <Button Content="Upgrade selected" Command="{Binding UpgradeSelectedCommand}" Margin="0,0,6,6" />
+                <Button Content="Uninstall selected" Command="{Binding UninstallSelectedCommand}" Margin="0,0,6,6" />
+                <Button Content="Upgrade all" Command="{Binding UpgradeAllCommand}" Margin="0,0,6,6" />
+                <Button Content="Clear selection" Style="{StaticResource Button.Ghost}" Command="{Binding ClearSelectionCommand}" Margin="0,0,6,6" />
+                <Button Content="Refresh" Style="{StaticResource Button.Ghost}" Command="{Binding RefreshCommand}" Margin="0,0,6,6" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Text.Body}" Margin="0,0,0,8">
+                <Run Text="{Binding SelectedCount, Mode=OneWay}" /><Run Text=" selected. " /><Run Text="{Binding Message, Mode=OneWay}" />
+            </TextBlock>
+
+            <ItemsControl Style="{StaticResource VirtualList}" ItemsSource="{Binding View}" Padding="0,0,8,16">
+                <ItemsControl.GroupStyle>
+                    <GroupStyle HeaderTemplate="{StaticResource GroupHeader}">
+                        <GroupStyle.Panel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </GroupStyle.Panel>
+                    </GroupStyle>
+                </ItemsControl.GroupStyle>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:AppItemViewModel}">
+                        <Border x:Name="Row" Background="{StaticResource B.Surface}" BorderBrush="{StaticResource B.Border}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox IsChecked="{Binding IsSelected}" Margin="0,0,12,0" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,0,10,0" />
+                                    <TextBlock Text="{Binding WingetId}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Border Style="{StaticResource Badge}" Visibility="{Binding OpenSource, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Open source" Style="{StaticResource Badge.Text}" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="Status" Grid.Column="2" Text="{Binding StatusText}" Style="{StaticResource Text.Small}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                                <Setter TargetName="Status" Property="Foreground" Value="{StaticResource B.Text}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource B.TextDim}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Legacy panels -->
+    <DataTemplate DataType="{x:Type vm:LegacyPanelsViewModel}">
+        <DockPanel>
+            <ContentPresenter DockPanel.Dock="Top" Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+                <ItemsControl ItemsSource="{Binding View}">
+                    <ItemsControl.GroupStyle>
+                        <GroupStyle HeaderTemplate="{StaticResource GroupHeader}" />
+                    </ItemsControl.GroupStyle>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:LegacyItemViewModel}">
+                            <Button Width="250" Height="78" Margin="0,0,8,8" Padding="12,8" HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                                    IsEnabled="{Binding IsSupported}" ToolTip="{Binding Description}"
+                                    Command="{Binding DataContext.LaunchCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Small}" Margin="0,2,0,0" MaxHeight="34" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- System info -->
+    <DataTemplate DataType="{x:Type vm:SystemInfoViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <WrapPanel Margin="0,0,0,8">
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,6" />
+                    <Button Content="Copy" Command="{Binding CopyCommand}" Margin="0,0,8,6" />
+                    <Button Content="Export to file" Command="{Binding ExportCommand}" Margin="0,0,8,6" />
+                    <Button Content="Open Exports folder" Style="{StaticResource Button.Ghost}" Margin="0,0,8,6"
+                            Command="{Binding DataContext.OpenDataFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="Exports" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Body}" Margin="0,0,0,8" Visibility="{Binding Message, Converter={StaticResource HasValueToVis}}" />
+
+                <ItemsControl ItemsSource="{Binding View}">
+                    <ItemsControl.GroupStyle>
+                        <GroupStyle HeaderTemplate="{StaticResource GroupHeader}" />
+                    </ItemsControl.GroupStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type svc:InfoItem}">
+                            <Grid Margin="0,0,0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.ColumnSpan="2" Background="{StaticResource B.Surface}" />
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}" Margin="12,6" />
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{StaticResource B.Text}" TextWrapping="Wrap" Margin="0,6,12,6" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Power reports" Style="{StaticResource Text.Section}" Margin="0,20,0,8" />
+                <TextBlock Text="Reports are created by Windows (powercfg) and saved as HTML in the Exports folder." Style="{StaticResource Text.Small}" Margin="0,-4,0,8" />
+                <ItemsControl ItemsSource="{Binding Reports}" ItemTemplate="{StaticResource OperationTile}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+    <!-- Presets -->
+    <DataTemplate DataType="{x:Type vm:PresetsViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,16">
+            <StackPanel>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PageHeader}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Message, Converter={StaticResource HasValueToVis}}">
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Body}" Foreground="{StaticResource B.Text}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Cards}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:PresetCardViewModel}">
+                            <Border Style="{StaticResource Card}" Width="330" MinHeight="200" Margin="0,0,10,10">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="20" Margin="0,0,10,0" />
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.CardTitle}" FontSize="16" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button x:Name="SelectButton" Content="Select" Margin="0,0,8,0" MinWidth="80"
+                                                Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                        <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource Button.Primary}" MinWidth="80"
+                                                Command="{Binding DataContext.ApplyCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Body}" Margin="0,8,0,8" />
+                                        <TextBlock Text="{Binding CountText}" Style="{StaticResource Text.Small}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding RevertsEverything}" Value="True">
+                                    <Setter TargetName="SelectButton" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="ApplyButton" Property="Content" Value="Revert everything" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Your own presets" Style="{StaticResource Text.Section}" Margin="0,16,0,8" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,10"
+                                   Text="Export saves the selected tweaks (or the applied ones when nothing is selected) as a JSON file. Import selects the tweaks from such a file; press Apply in the bottom bar to apply them." />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Export to JSON" Command="{Binding ExportCommand}" Margin="0,0,8,0" />
+                            <Button Content="Import from JSON" Command="{Binding ImportCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+
+</ResourceDictionary>

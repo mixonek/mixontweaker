@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build, test and package
+        shell: cmd
+        run: build.bat
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixonTweaks
+          path: |
+            MixonTweaks.zip
+            MixonTweaks-light.zip
+
+      - name: Publish the download on the Releases page
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes 2>$null
+          $global:LASTEXITCODE = 0
+          gh release create latest MixonTweaks.zip MixonTweaks-light.zip `
+            --target $env:GITHUB_SHA --title "MixonTweaks" --latest `
+            --notes "MixonTweaks.zip: works out of the box (about 60 MB). MixonTweaks-light.zip: small download, needs the free Microsoft .NET 8 Desktop Runtime (x64). Extract the zip and run MixonTweaks.exe as administrator."

@@ -1,0 +1,296 @@
+using System.Text.Json.Nodes;
+using MixonTweaks.Core.Engine;
+using MixonTweaks.Core.Engine.Actions;
+using MixonTweaks.Core.Platform;
+using MixonTweaks.Core.Platform.Windows;
+
+namespace MixonTweaks.Tweaks;
+
+/// <summary>Actions that need a command or a computed value instead of a fixed registry value.</summary>
+public static class SpecialActions
+{
+    private const string PowerKey = @"SYSTEM\CurrentControlSet\Control\Power";
+
+    /// <summary>powercfg /hibernate off|on, detected through HibernateEnabled.</summary>
+    public static TweakAction Hibernation() => new CustomAction
+    {
+        Key = "hibernation",
+        Label = "Hibernation",
+        Description = "Runs powercfg /hibernate off (deletes hiberfil.sys and turns off hibernation and Fast Startup)",
+        RevertDescription = "Runs powercfg /hibernate on when hibernation was on before.",
+        Detect = ctx =>
+        {
+            var value = ctx.Registry.GetValue(RegHive.LocalMachine, PowerKey, "HibernateEnabled");
+            return Task.FromResult(value is null ? ActionState.Unavailable("Hibernation is not supported on this device") : ActionState.From(value.Number == 0));
+        },
+        Capture = ctx =>
+        {
+            var value = ctx.Registry.GetValue(RegHive.LocalMachine, PowerKey, "HibernateEnabled");
+            var on = value is not null && value.Number != 0;
+            return Task.FromResult(($"Hibernation: {(on ? "on" : "off")}", new JsonObject { ["on"] = on }));
+        },
+        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate off")).ConfigureAwait(false),
+        Restore = async (ctx, data) =>
+        {
+            if (data["on"]?.GetValue<bool>() == true)
+            {
+                await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate on")).ConfigureAwait(false);
+            }
+        },
+        Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate on")).ConfigureAwait(false),
+    };
+
+    /// <summary>Reserved storage through the DISM PowerShell module (state is an enum, independent of the display language).</summary>
+    public static TweakAction ReservedStorage() => new CustomAction
+    {
+        Key = "reserved-storage",
+        Label = "Reserved storage",
+        Description = "Runs Set-WindowsReservedStorageState -State Disabled (frees the ~7 GB kept for updates)",
+        RevertDescription = "Runs Set-WindowsReservedStorageState -State Enabled when it was enabled before.",
+        Detect = async ctx =>
+        {
+            var state = await ReadReservedStorageAsync(ctx).ConfigureAwait(false);
+            return state is null ? ActionState.Unavailable("Reserved storage state could not be read") : ActionState.From(state == "Disabled");
+        },
+        Capture = async ctx =>
+        {
+            var state = await ReadReservedStorageAsync(ctx).ConfigureAwait(false) ?? "Unknown";
+            return ($"Reserved storage: {state}", new JsonObject { ["state"] = state });
+        },
+        Apply = ctx => SetReservedStorageAsync(ctx, "Disabled"),
+        Restore = (ctx, data) => data["state"]?.GetValue<string>() == "Enabled" ? SetReservedStorageAsync(ctx, "Enabled") : Task.CompletedTask,
+        Default = ctx => SetReservedStorageAsync(ctx, "Enabled"),
+    };
+
+    private static async Task<string?> ReadReservedStorageAsync(TweakContext ctx)
+    {
+        var result = await ctx.Platform.Commands.RunAsync(
+            CommandSpec.PowerShell("(Get-WindowsReservedStorageState).ReservedStorageState.ToString()", "read reserved storage state") with { LogOutput = false },
+            ctx.Token).ConfigureAwait(false);
+        var text = result.StdOut.Trim();
+        return result.ExitCode == 0 && text is "Enabled" or "Disabled" ? text : null;
+    }
+
+    private static async Task SetReservedStorageAsync(TweakContext ctx, string state) =>
+        await ctx.RunCheckedAsync(CommandSpec.PowerShell($"Set-WindowsReservedStorageState -State {state} -ErrorAction Stop", $"reserved storage {state}")).ConfigureAwait(false);
+
+    /// <summary>svchost splitting threshold set to the installed memory (in KB) so services are grouped again.</summary>
+    public static TweakAction SvcHostSplit()
+    {
+        const string key = @"SYSTEM\CurrentControlSet\Control";
+        const string name = "SvcHostSplitThresholdInKB";
+        static long MemoryKb() => Math.Min(uint.MaxValue, Math.Max(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024 + 1024, 4L * 1024 * 1024));
+        return new CustomAction
+        {
+            Key = "svchost-split",
+            Label = "svchost split threshold",
+            Description = @"HKLM\SYSTEM\CurrentControlSet\Control  SvcHostSplitThresholdInKB = installed memory in KB",
+            RevertDescription = "Restores the previous threshold (Windows default 3670016 KB = 3.5 GB).",
+            Detect = ctx =>
+            {
+                var value = ctx.Registry.GetValue(RegHive.LocalMachine, key, name);
+                return Task.FromResult(ActionState.From(value is not null && value.Kind == RegKind.DWord && value.Number >= MemoryKb() - 2048));
+            },
+            Capture = ctx =>
+            {
+                var value = ctx.Registry.GetValue(RegHive.LocalMachine, key, name);
+                return Task.FromResult(($"{name} = {value?.Display() ?? "(not set)"}", new JsonObject { ["value"] = value?.ToJson() }));
+            },
+            Apply = ctx =>
+            {
+                ctx.Registry.SetValue(RegHive.LocalMachine, key, name, RegValue.DWord(MemoryKb()));
+                return Task.CompletedTask;
+            },
+            Restore = (ctx, data) =>
+            {
+                if (data["value"] is JsonNode node)
+                {
+                    ctx.Registry.SetValue(RegHive.LocalMachine, key, name, RegValue.FromJson(node));
+                }
+                else
+                {
+                    ctx.Registry.DeleteValue(RegHive.LocalMachine, key, name);
+                }
+
+                return Task.CompletedTask;
+            },
+            Default = ctx =>
+            {
+                ctx.Registry.SetValue(RegHive.LocalMachine, key, name, RegValue.DWord(3670016));
+                return Task.CompletedTask;
+            },
+        };
+    }
+
+    /// <summary>Denies write access to the Store's local search database so it cannot show app results in Start search.</summary>
+    public static TweakAction StoreSearchResults() => new CustomAction
+    {
+        Key = "store-search-db",
+        Label = "Store search database",
+        Description = @"icacls %LOCALAPPDATA%\Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState\store.db /deny Everyone:F",
+        RevertDescription = "Removes the deny entry again with icacls /remove:d.",
+        Detect = async ctx =>
+        {
+            var file = StoreDb();
+            if (!File.Exists(file))
+            {
+                return ActionState.Unavailable("Microsoft Store search database not found");
+            }
+
+            var result = await ctx.Platform.Commands.RunAsync(CommandSpec.System32("icacls.exe", $"\"{file}\"") with { LogOutput = false }, ctx.Token).ConfigureAwait(false);
+            return ActionState.From(result.StdOut.Contains("(DENY)", StringComparison.OrdinalIgnoreCase) || result.StdOut.Contains("(N)", StringComparison.Ordinal));
+        },
+        Capture = ctx => Task.FromResult(("store.db access: original ACL", new JsonObject())),
+        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("icacls.exe", $"\"{StoreDb()}\" /deny *S-1-1-0:F")).ConfigureAwait(false),
+        Restore = async (ctx, _) => await RemoveStoreDenyAsync(ctx).ConfigureAwait(false),
+        Default = RemoveStoreDenyAsync,
+    };
+
+    private static string StoreDb() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Packages",
+        "Microsoft.WindowsStore_8wekyb3d8bbwe",
+        "LocalState",
+        "store.db");
+
+    private static async Task RemoveStoreDenyAsync(TweakContext ctx)
+    {
+        if (File.Exists(StoreDb()))
+        {
+            await ctx.RunCheckedAsync(CommandSpec.System32("icacls.exe", $"\"{StoreDb()}\" /remove:d *S-1-1-0")).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Uninstalls OneDrive with its own uninstaller; revert reinstalls it with winget (official package).</summary>
+    public static TweakAction OneDrive()
+    {
+        const string uninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe";
+        return new CustomAction
+        {
+            Key = "onedrive",
+            Label = "OneDrive",
+            Description = "Stops OneDrive and runs its own uninstaller (files in your OneDrive folder are NOT deleted)",
+            RevertDescription = "Reinstalls OneDrive with winget (package Microsoft.OneDrive from the official source).",
+            Detect = ctx =>
+            {
+                var installed = ctx.Registry.GetValue(RegHive.CurrentUser, uninstallKey, "UninstallString") is not null
+                    || ctx.Registry.GetValue(RegHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe", "UninstallString") is not null;
+                return Task.FromResult(installed ? ActionState.NotApplied : ActionState.Absent("OneDrive is not installed"));
+            },
+            Capture = ctx => Task.FromResult(("OneDrive: installed", new JsonObject { ["installed"] = true })),
+            Apply = async ctx =>
+            {
+                var uninstall = ctx.Registry.GetValue(RegHive.CurrentUser, uninstallKey, "UninstallString")?.Text
+                    ?? ctx.Registry.GetValue(RegHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe", "UninstallString")?.Text
+                    ?? throw new InvalidOperationException("The OneDrive uninstaller was not found.");
+                await ctx.Platform.Commands.RunAsync(CommandSpec.System32("taskkill.exe", "/f /im OneDrive.exe"), ctx.Token).ConfigureAwait(false);
+                var (exe, args) = SplitCommandLine(Environment.ExpandEnvironmentVariables(uninstall));
+                if (!args.Contains("/uninstall", StringComparison.OrdinalIgnoreCase))
+                {
+                    args += " /uninstall";
+                }
+
+                await ctx.RunCheckedAsync(new CommandSpec(exe, args.Trim()) { Timeout = TimeSpan.FromMinutes(10) }).ConfigureAwait(false);
+            },
+            Restore = (ctx, _) => ReinstallOneDriveAsync(ctx),
+            Default = ReinstallOneDriveAsync,
+        };
+    }
+
+    private static async Task ReinstallOneDriveAsync(TweakContext ctx)
+    {
+        var winget = WingetLocator.Find() ?? throw new InvalidOperationException("winget is not available, so OneDrive cannot be reinstalled automatically.");
+        await ctx.RunCheckedAsync(new CommandSpec(winget, "install --id Microsoft.OneDrive --exact --source winget --accept-package-agreements --accept-source-agreements --silent --disable-interactivity")
+        {
+            OutputEncoding = new System.Text.UTF8Encoding(false),
+            Timeout = TimeSpan.FromMinutes(15),
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Splits "C:\path\app.exe" /args or C:\path\app.exe /args into program and arguments.</summary>
+    public static (string Exe, string Args) SplitCommandLine(string commandLine)
+    {
+        var text = commandLine.Trim();
+        if (text.StartsWith('"'))
+        {
+            var end = text.IndexOf('"', 1);
+            return end < 0 ? (text.Trim('"'), string.Empty) : (text[1..end], text[(end + 1)..].Trim());
+        }
+
+        var exeEnd = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        if (exeEnd >= 0)
+        {
+            exeEnd += 4;
+            return (text[..exeEnd], text[exeEnd..].Trim());
+        }
+
+        var space = text.IndexOf(' ');
+        return space < 0 ? (text, string.Empty) : (text[..space], text[(space + 1)..].Trim());
+    }
+
+    /// <summary>Boot menu policy of the current boot entry (bcdedit element names are not localized).</summary>
+    public static TweakAction LegacyBootMenu() => new CustomAction
+    {
+        Key = "bootmenupolicy",
+        Label = "Boot menu policy",
+        Description = "Runs bcdedit /set {current} bootmenupolicy legacy (F8 opens Advanced Boot Options again)",
+        RevertDescription = "Runs bcdedit /set {current} bootmenupolicy with the previous value (Standard by default).",
+        Detect = async ctx =>
+        {
+            var policy = await ReadBootMenuPolicyAsync(ctx).ConfigureAwait(false);
+            return policy is null ? ActionState.Unavailable("The boot configuration could not be read") : ActionState.From(policy.Equals("Legacy", StringComparison.OrdinalIgnoreCase));
+        },
+        Capture = async ctx =>
+        {
+            var policy = await ReadBootMenuPolicyAsync(ctx).ConfigureAwait(false) ?? "Standard";
+            return ($"bootmenupolicy = {policy}", new JsonObject { ["policy"] = policy });
+        },
+        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set {current} bootmenupolicy legacy")).ConfigureAwait(false),
+        Restore = async (ctx, data) =>
+        {
+            var policy = data["policy"]?.GetValue<string>();
+            var value = string.Equals(policy, "Legacy", StringComparison.OrdinalIgnoreCase) ? "legacy" : "standard";
+            await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", $"/set {{current}} bootmenupolicy {value}")).ConfigureAwait(false);
+        },
+        Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set {current} bootmenupolicy standard")).ConfigureAwait(false),
+    };
+
+    private static async Task<string?> ReadBootMenuPolicyAsync(TweakContext ctx)
+    {
+        var result = await ctx.Platform.Commands.RunAsync(CommandSpec.System32("bcdedit.exe", "/enum {current}") with { LogOutput = false }, ctx.Token).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            return null;
+        }
+
+        var line = result.StdOut.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("bootmenupolicy", StringComparison.OrdinalIgnoreCase));
+        return line is null ? "Standard" : line["bootmenupolicy".Length..].Trim();
+    }
+
+    /// <summary>Restarts a service after its configuration changed (follow-up step).</summary>
+    public static TweakAction RestartService(string service) => new CommandAction(
+        $"restart-{service}",
+        CommandSpec.PowerShell($"Restart-Service -Name {CommandSpec.PsQuote(service)} -Force -ErrorAction SilentlyContinue", $"restart service {service}"),
+        CommandSpec.PowerShell($"Restart-Service -Name {CommandSpec.PsQuote(service)} -Force -ErrorAction SilentlyContinue", $"restart service {service}"))
+    {
+        BestEffort = true,
+    };
+
+    /// <summary>netsh follow-up step (e.g. Teredo state) with its counterpart for revert.</summary>
+    public static TweakAction Netsh(string key, string apply, string revert) => new CommandAction(
+        key,
+        CommandSpec.System32("netsh.exe", apply),
+        CommandSpec.System32("netsh.exe", revert))
+    {
+        BestEffort = true,
+    };
+
+    /// <summary>Re-applies the time server configuration and forces a sync.</summary>
+    public static TweakAction TimeResync() => new CommandAction(
+        "w32tm-resync",
+        CommandSpec.PowerShell("w32tm /config /update | Out-Null; Restart-Service w32time -Force -ErrorAction SilentlyContinue; w32tm /resync /nowait | Out-Null", "refresh time service"),
+        CommandSpec.PowerShell("w32tm /config /update | Out-Null; Restart-Service w32time -Force -ErrorAction SilentlyContinue", "refresh time service"))
+    {
+        BestEffort = true,
+    };
+}
