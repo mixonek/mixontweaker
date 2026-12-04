@@ -26,7 +26,7 @@ public sealed class DocsTests
         if (updated != text)
         {
             File.WriteAllText(file, updated, new UTF8Encoding(false));
-            Assert.Fail("docs/TWEAKS.md was out of date and has been regenerated. Run the tests again.");
+            Assert.Fail("docs/TWEAKS.md was out of date and has been regenerated. Run the tests again. " + FirstDifference(text, updated));
         }
     }
 
@@ -56,6 +56,23 @@ public sealed class DocsTests
         }
 
         return sb.ToString();
+    }
+
+    private static string FirstDifference(string expected, string actual)
+    {
+        var a = expected.Split('\n');
+        var b = actual.Split('\n');
+        for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
+        {
+            var left = i < a.Length ? a[i] : "<end of file>";
+            var right = i < b.Length ? b[i] : "<end of file>";
+            if (left != right)
+            {
+                return $"First difference at line {i + 1}. File: \"{left}\" Generated: \"{right}\"";
+            }
+        }
+
+        return "The files differ only in length.";
     }
 
     private static string Escape(string text) => text.Replace("|", "\\|", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
