@@ -39,26 +39,26 @@ public sealed class PrivacyTweaks : CatalogSection
             .Lm(Paths.DataCollectionCv, "AllowTelemetry", 0)
             .Lm(Paths.DataCollection, "LimitDiagnosticLogCollection", 1)
             .Lm(Paths.DataCollection, "LimitDumpCollection", 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.telemetry-service", "Connected User Experiences and Telemetry service",
                 "Disables the DiagTrack service that uploads diagnostic data and the WAP push message routing service it uses. Windows keeps working normally; only the telemetry uploader stops.")
             .Service("DiagTrack", ServiceStartMode.Disabled, ServiceStartMode.Automatic)
             .Service("dmwappushservice", ServiceStartMode.Disabled, ServiceStartMode.Manual)
             .AlsoIn(TweakCategory.Services)
-            .Recommended().Tags(Standard, Gaming, Battery, Privacy, Debloat, ServiceSafe, ServiceGaming, ServiceAggressive);
+            .Recommended().Tags(Standard, Battery, Privacy, Debloat, ServiceSafe, ServiceGaming, ServiceAggressive);
 
         T("privacy.telemetry-tailored", "Tailored experiences",
                 "Stops Windows from using your diagnostic data to show personalized tips, ads and recommendations.")
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, 1)
             .Cu(@"Software\Policies\Microsoft\Windows\CloudContent", "DisableTailoredExperiencesWithDiagnosticData", 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.adid-off", "Advertising ID",
                 "Turns off the per-user advertising ID that apps use to show personalized ads, and blocks it by policy.")
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, 1)
             .Lm(@"SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", "DisabledByGroupPolicy", 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.feedback-off", "Feedback requests",
                 "Stops Windows from asking for feedback (\"How likely are you to recommend Windows?\") and disables the feedback scheduled tasks.")
@@ -67,7 +67,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Lm(Paths.DataCollection, "DoNotShowFeedbackNotifications", 1)
             .Task(@"\Microsoft\Windows\Feedback\Siuf\DmClient")
             .Task(@"\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload")
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.inking-typing-off", "Inking & typing personalization",
                 "Stops collecting typing and handwriting data to build a personal dictionary and sending it to Microsoft. Text suggestions based on your own typing history become less accurate.")
@@ -102,7 +102,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Task(@"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator")
             .Task(@"\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip")
             .Task(@"\Microsoft\Windows\Customer Experience Improvement Program\KernelCeipTask")
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.appcompat-telemetry-off", "Application compatibility telemetry",
                 "Turns off the Application Impact Telemetry and the inventory collector, and disables the Compatibility Appraiser tasks that scan installed programs. Upgrade compatibility checks run only when you start an upgrade.")
@@ -113,7 +113,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Task(@"\Microsoft\Windows\Application Experience\ProgramDataUpdater")
             .Task(@"\Microsoft\Windows\Application Experience\PcaPatchDbTask")
             .Task(@"\Microsoft\Windows\Application Experience\MareBackup")
-            .Tags(Standard, Gaming, Privacy, Debloat);
+            .Tags(Standard, Privacy, Debloat);
 
         T("privacy.diagnostic-tasks-off", "Diagnostic data collector tasks",
                 "Disables the disk diagnostic data collector and the Autochk proxy task that send SQM data.")
@@ -212,32 +212,32 @@ public sealed class PrivacyTweaks : CatalogSection
             .Cu(Paths.Cdm, "SystemPaneSuggestionsEnabled", 0, 1)
             .Cu(Paths.Cdm, "SubscribedContent-338388Enabled", 0, 1)
             .Cu(Paths.Advanced, "Start_IrisRecommendations", 0, 1, min: 22000)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.tips-off", "Tips, tricks and suggestions",
                 "Stops the \"Get tips and suggestions when using Windows\" notifications.")
             .Cu(Paths.Cdm, "SubscribedContent-338389Enabled", 0, 1)
             .Cu(Paths.Cdm, "SoftLandingEnabled", 0, 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.welcome-experience-off", "Welcome experience and \"finish setting up\" screens",
                 "Stops the full-screen Windows welcome experience after updates and the \"Let's finish setting up your device\" prompts.")
             .Cu(Paths.Cdm, "SubscribedContent-310093Enabled", 0, 1)
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.settings-suggestions-off", "Suggested content in Settings",
                 "Removes suggested content and promotions from the Settings app.")
             .Cu(Paths.Cdm, "SubscribedContent-338393Enabled", 0, 1)
             .Cu(Paths.Cdm, "SubscribedContent-353694Enabled", 0, 1)
             .Cu(Paths.Cdm, "SubscribedContent-353696Enabled", 0, 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.lockscreen-tips-off", "Lock screen fun facts and tips",
                 "Removes the tips, tricks and \"fun facts\" overlay from the lock screen. Your lock screen picture stays the same.")
             .Cu(Paths.Cdm, "RotatingLockScreenOverlayEnabled", 0, 1)
             .Cu(Paths.Cdm, "SubscribedContent-338387Enabled", 0, 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.silent-app-installs-off", "Automatic installation of suggested apps",
                 "Stops Windows from silently installing promoted apps (games, social apps) for your account. Already installed apps are not removed.")
@@ -245,7 +245,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Cu(Paths.Cdm, "OemPreInstalledAppsEnabled", 0, 1)
             .Cu(Paths.Cdm, "PreInstalledAppsEnabled", 0, 1)
             .Cu(Paths.Cdm, "PreInstalledAppsEverEnabled", 0, 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.consumer-features-policy", "Microsoft consumer experiences (policy)",
                 "Policy that stops Windows from installing third-party consumer apps and showing account-based suggestions. Windows only honors it on Enterprise and Education; on other editions use \"Automatic installation of suggested apps\" instead.")
@@ -255,13 +255,13 @@ public sealed class PrivacyTweaks : CatalogSection
         T("privacy.explorer-sync-ads-off", "Sync provider ads in File Explorer",
                 "Stops File Explorer from showing OneDrive and Microsoft 365 promotions.")
             .Cu(Paths.Advanced, "ShowSyncProviderNotifications", 0, 1)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.account-notifications-off", "Microsoft account notifications",
                 "Removes the Microsoft account nag badges in Start and Settings (\"back up your files\", \"finish setting up your account\").")
             .Cu(Paths.Advanced, "Start_AccountNotifications", 0, 1, min: 22000)
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\SystemSettings\AccountNotifications", "EnableAccountNotifications", 0, 1)
-            .Recommended().Tags(Standard, Gaming, Privacy, Debloat);
+            .Recommended().Tags(Standard, Privacy, Debloat);
 
         T("privacy.suggested-notifications-off", "Suggested actions and backup reminders",
                 "Turns off \"Suggested\" notifications and the Windows Backup reminder notifications.")
@@ -277,13 +277,13 @@ public sealed class PrivacyTweaks : CatalogSection
         T("privacy.settings-365-ads-off", "Microsoft 365 ads in Settings",
                 "Policy that removes Microsoft 365 and account promotions from the Settings home page.")
             .Lm(Paths.CloudContent, "DisableConsumerAccountStateContent", 1)
-            .Win11().Recommended().Tags(Standard, Gaming, Privacy, Debloat);
+            .Win11().Recommended().Tags(Standard, Privacy, Debloat);
 
         T("privacy.widgets-off", "Widgets / News and interests",
                 "Turns off the Widgets board (Windows 11) or News and interests (Windows 10) by policy. The taskbar button disappears.")
             .Lm(@"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, min: 22000)
             .Lm(@"SOFTWARE\Policies\Microsoft\Windows\Windows Feeds", "EnableFeeds", 0, max: 21999)
-            .Explorer().Recommended().Tags(Standard, Gaming, Battery, Privacy, Debloat);
+            .Explorer().Recommended().Tags(Standard, Battery, Privacy, Debloat);
     }
 
     private void Ai()
@@ -295,7 +295,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Cu(Paths.Advanced, "ShowCopilotButton", 0)
             .Cu(@"Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1)
             .Lm(@"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1)
-            .Win11(22621).Explorer().Recommended().Tags(Standard, Gaming, Battery, Privacy, Debloat);
+            .Win11(22621).Explorer().Recommended().Tags(Standard, Battery, Privacy, Debloat);
 
         T("privacy.recall-off", "Recall snapshots",
                 "Turns off Recall: no screen snapshots are saved and Recall cannot be enabled. Only Copilot+ PCs have Recall.")
@@ -303,7 +303,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Lm(Paths.WindowsAi, "DisableAIDataAnalysis", 1)
             .Lm(Paths.WindowsAi, "AllowRecallEnablement", 0)
             .Lm(Paths.WindowsAi, "TurnOffSavingSnapshots", 1)
-            .Win11(26100).Reboot().Recommended().Tags(Standard, Gaming, Battery, Privacy, Debloat);
+            .Win11(26100).Reboot().Recommended().Tags(Standard, Battery, Privacy, Debloat);
 
         T("privacy.click-to-do-off", "Click to Do",
                 "Turns off Click to Do (AI actions on screen content, Copilot+ PCs).")
@@ -314,7 +314,7 @@ public sealed class PrivacyTweaks : CatalogSection
         T("privacy.ai-service-manual", "AI Fabric service – manual start",
                 "Sets the Windows AI Fabric service (WSAIFabricSvc) to start only when an app needs it instead of at every boot.")
             .Service("WSAIFabricSvc", ServiceStartMode.Manual, ServiceStartMode.Automatic)
-            .Win11(26100).AlsoIn(TweakCategory.Services).Tags(Standard, Gaming, Battery, Privacy, ServiceSafe, ServiceGaming, ServiceAggressive);
+            .Win11(26100).AlsoIn(TweakCategory.Services).Tags(Standard, Battery, Privacy, ServiceSafe, ServiceGaming, ServiceAggressive);
 
         T("privacy.edge-ai-off", "Microsoft Edge AI features",
                 "Turns off Copilot in the Edge sidebar, page context sharing, AI history search, compose and the local AI model download by policy.")
@@ -365,7 +365,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Lm(Paths.PolicySystem, "EnableActivityFeed", 0)
             .Lm(Paths.PolicySystem, "PublishUserActivities", 0)
             .Lm(Paths.PolicySystem, "UploadUserActivities", 0)
-            .Recommended().Tags(Minimal, Standard, Gaming, Battery, Privacy, Debloat);
+            .Recommended().Tags(Minimal, Standard, Battery, Privacy, Debloat);
 
         T("privacy.clipboard-cloud-off", "Clipboard sync across devices",
                 "Prevents clipboard content from being synced to your other devices through the cloud. Local clipboard history keeps working.")
@@ -393,7 +393,7 @@ public sealed class PrivacyTweaks : CatalogSection
                 "Removes the trending searches and daily illustrations from the search box and search home.")
             .Cu(Paths.SearchSettings, "IsDynamicSearchBoxEnabled", 0, 1)
             .Lm(Paths.SearchPolicy, "EnableDynamicContentInWSB", 0)
-            .Recommended().Tags(Standard, Gaming, Privacy, Debloat);
+            .Recommended().Tags(Standard, Privacy, Debloat);
 
         T("privacy.cortana-off", "Cortana",
                 "Turns off Cortana by policy and withdraws Cortana consent.")
@@ -430,7 +430,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Lm(@"SYSTEM\Maps", "AutoUpdateEnabled", 0, 1)
             .Task(@"\Microsoft\Windows\Maps\MapsUpdateTask")
             .Task(@"\Microsoft\Windows\Maps\MapsToastTask")
-            .Tags(Standard, Gaming, Battery, Privacy, Debloat);
+            .Tags(Standard, Battery, Privacy, Debloat);
 
         T("privacy.find-my-device-off", "Find my device",
                 "Turns off Find my device by policy, so this PC's location is not reported to your Microsoft account.")
@@ -520,7 +520,7 @@ public sealed class PrivacyTweaks : CatalogSection
             .Lm(Paths.Edge, "StartupBoostEnabled", 0)
             .Lm(Paths.Edge, "BackgroundModeEnabled", 0)
             .AlsoIn(TweakCategory.Performance)
-            .Tags(Standard, Gaming, Battery, Debloat);
+            .Tags(Standard, Battery, Debloat);
 
         T("privacy.edge-desktop-shortcut-off", "Edge desktop shortcut after updates",
                 "Prevents Edge updates from re-creating the desktop shortcut.")

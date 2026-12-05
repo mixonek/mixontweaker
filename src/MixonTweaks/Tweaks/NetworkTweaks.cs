@@ -38,12 +38,14 @@ public sealed class NetworkTweaks : CatalogSection
                 "Sets TcpAckFrequency=1 and TCPNoDelay=1 on every network interface so small TCP packets are sent and acknowledged immediately. Can lower latency in older TCP-based games and remote tools; most modern games use UDP and see no change.")
             .EachSubkey(RegHive.LocalMachine, Interfaces, "TcpAckFrequency", RegValue.DWord(1))
             .EachSubkey(RegHive.LocalMachine, Interfaces, "TCPNoDelay", RegValue.DWord(1))
-            .Medium().Reboot().Tags(Gaming);
+            .Effect(Effectiveness.Placebo, "Almost every online game uses UDP or turns Nagle off for its own sockets, so ping does not change. TCPNoDelay is not a documented setting on current Windows versions, and TcpAckFrequency=1 only adds ACK traffic.")
+            .AlsoIn(TweakCategory.Latency).Medium().Reboot();
 
         T("net.throttling-off", "Network throttling during media playback",
                 "Turns off the Multimedia Class Scheduler network throttling (NetworkThrottlingIndex = 0xFFFFFFFF). By default Windows limits non-multimedia network processing to 10 packets/ms while audio or video plays; this only matters on fast (1 Gbit+) connections.")
             .Lm(Paths.Multimedia, "NetworkThrottlingIndex", 0xFFFFFFFFL, 10)
-            .Reboot().Tags(Gaming);
+            .Effect(Effectiveness.Placebo, "The limit (about 10,000 packets per second) is far above what a game sends, so ping and FPS do not change. Can help large downloads on 1 Gbit+ connections while music or video plays.")
+            .AlsoIn(TweakCategory.Latency).Reboot();
 
         Group("Name resolution & time");
 

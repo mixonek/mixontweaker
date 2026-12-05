@@ -290,6 +290,28 @@ public sealed class FakeHostsFile : IHostsFile
     public void Write(string content) => Content = content;
 }
 
+/// <summary>Typical devices for tests.</summary>
+public static class DeviceProfiles
+{
+    public static SystemProfile Desktop11 { get; } = new(26100, 2000, "24H2", "Professional", false) { PortableChassis = false };
+
+    public static SystemProfile Desktop10 { get; } = new(19045, 5000, "22H2", "Core", false) { PortableChassis = false };
+
+    /// <summary>A Windows 11 laptop with Modern Standby (S0) and hybrid graphics.</summary>
+    public static SystemProfile Laptop11 { get; } = new(26100, 2000, "24H2", "Core", true)
+    {
+        PortableChassis = true,
+        IsModernStandby = true,
+        Gpus = new[] { "Intel(R) UHD Graphics", "NVIDIA GeForce RTX 4060 Laptop GPU" },
+    };
+
+    /// <summary>A Windows 10 laptop with classic S3 sleep.</summary>
+    public static SystemProfile Laptop10 { get; } = new(19045, 5000, "22H2", "Core", true) { PortableChassis = true };
+
+    /// <summary>A desktop with a UPS battery: the chassis type decides, not the battery.</summary>
+    public static SystemProfile DesktopWithUps { get; } = new(22631, 4000, "23H2", "Professional", true) { PortableChassis = false, IsModernStandby = true };
+}
+
 /// <summary>Builds an engine wired to fakes and a temporary backup folder.</summary>
 public sealed class TestRig : IDisposable
 {

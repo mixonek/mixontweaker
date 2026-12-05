@@ -471,6 +471,10 @@ public sealed class ProtectedApps
         "Microsoft.RawImageExtension",
         "Microsoft.MPEG2VideoExtension",
         "Microsoft.ApplicationCompatibilityEnhancements",
+
+        // Needed by Game Pass and Xbox PC games: games cannot install, update or start without them.
+        "Microsoft.GamingServices",
+        "Microsoft.XboxGameCallableUI",
     };
 
     private readonly List<string> _patterns;

@@ -26,42 +26,47 @@ public sealed class PerformanceTweaks : CatalogSection
         T("perf.plan-high", "High Performance power plan",
                 "Creates a copy of the Windows High Performance plan named \"MixonTweaks High Performance\" and activates it. The CPU stays at higher clock speeds; idle power use goes up.")
             .Plan("MixonTweaks High Performance", PowerGuids.HighPerformance, PowerGuids.MixonHigh)
-            .Exclusive("power-plan").Medium().Tags(Gaming);
+            .Effect(Effectiveness.Situational, "Keeps the CPU at higher clocks, which can smooth frame times in CPU-bound games on desktops. Modern CPUs (Ryzen 3000+, Intel 12th gen+) boost just as fast on Balanced, so the gain is often within measurement noise. Not offered on laptops: there the CPU takes power and heat headroom from the GPU, and games can lose FPS.")
+            .Exclusive("power-plan").Desktop().NotOnModernStandby().Medium().AlsoIn(TweakCategory.Latency).Tags(Competitive);
 
         T("perf.plan-ultimate", "Ultimate Performance power plan",
                 "Creates a copy of the hidden Ultimate Performance plan named \"MixonTweaks Ultimate Performance\" and activates it. Removes almost all power saving; meant for desktops. Revert activates the previous plan and deletes the copy.")
             .Plan("MixonTweaks Ultimate Performance", PowerGuids.UltimatePerformance, PowerGuids.MixonUltimate)
-            .Exclusive("power-plan").Desktop().Medium();
+            .Effect(Effectiveness.Situational, "Also keeps idle states and device power saving off. Gains over High Performance are usually 0-2% and only in CPU-bound games; idle power and heat go up.")
+            .Exclusive("power-plan").Desktop().NotOnModernStandby().Medium().AlsoIn(TweakCategory.Latency);
 
         T("perf.power-throttling-off", "Power throttling",
                 "Turns off power throttling, so Windows does not lower the CPU efficiency class of background apps. Background work finishes faster at the cost of power use.")
             .Lm(@"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", 1)
-            .Medium().Reboot().Tags(Gaming);
+            .Effect(Effectiveness.Placebo, "Power throttling only slows background processes; the game in the foreground is never throttled, so games gain nothing.")
+            .OnLaptops(RiskLevel.High, "On laptops background apps then run on the fast cores at full speed, which drains the battery and adds heat that the GPU needs.")
+            .Medium().Reboot();
 
         T("perf.pcie-aspm-off", "PCI Express link power management (plugged in)",
                 "Sets PCI Express Link State Power Management to Off when plugged in on the active plan. Can remove small latency spikes on some GPUs and NVMe drives; uses slightly more power.")
             .Power("PCI Express link state", SubPciExpress, PciExpressLinkState, 0, null, 1, null)
-            .Tags(Gaming);
+            .Effect(Effectiveness.Situational, "Removes the wake-up delay of the PCIe link on some GPUs and NVMe drives, which can show up as rare latency spikes. No FPS change on most PCs. Only the plugged-in setting changes; on battery Windows keeps saving power.")
+            .OnLaptops(RiskLevel.Medium, "Uses a few watts more while plugged in.")
+            .AlsoIn(TweakCategory.Latency).Tags(Competitive);
 
         Group("Startup & shutdown");
 
         T("perf.fast-startup-off", "Fast Startup",
                 "Turns off Fast Startup (hybrid shutdown). Shutdown becomes a full shutdown, which fixes dual-boot disk access, wake-on-LAN and \"uptime\" issues; cold boot becomes a few seconds slower.")
             .Lm(Paths.SessionPower, "HiberbootEnabled", 0, 1)
-            .Reboot().Tags(Gaming);
+            .Reboot();
 
         T("perf.hibernation-off", "Hibernation",
                 "Turns off hibernation and deletes hiberfil.sys (frees disk space equal to ~40% of RAM). Also removes Fast Startup.")
             .Action(SpecialActions.Hibernation())
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings", "ShowHibernateOption", 0)
-            .Medium().Warning("On laptops the battery can run flat while sleeping without hibernation as a fallback.")
-            .Tags(Gaming);
+            .Medium().Desktop().Warning("Hybrid sleep and Fast Startup stop working too.");
 
         T("perf.startup-delay-off", "Startup app delay",
                 "Removes the built-in ~10 second delay before startup apps start after sign-in.")
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "Startupdelayinmsec", 0)
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "WaitForIdleState", 0)
-            .Tags(Standard, Gaming);
+            .Tags(Standard);
 
         Group("Visual effects");
 
@@ -75,7 +80,8 @@ public sealed class PerformanceTweaks : CatalogSection
             .Cu(Paths.Advanced, "ListviewShadow", 0, 1)
             .Cu(Paths.Advanced, "TaskbarAnimations", 0, 1)
             .Cu(Dwm, "EnableAeroPeek", 0, 1)
-            .Exclusive("visual-effects").SignOut().Tags(Gaming);
+            .Effect(Effectiveness.Situational, "Makes the desktop feel snappier and frees a little GPU time on weak or integrated GPUs. No FPS change in full-screen games.")
+            .Exclusive("visual-effects").SignOut();
 
         T("perf.vfx-animations-off", "Animations",
                 "Turns off window and control animations (same as Settings > Accessibility > Visual effects > Animation effects off).")
@@ -97,7 +103,7 @@ public sealed class PerformanceTweaks : CatalogSection
         T("perf.menu-delay", "Faster menu display",
                 "Lowers the hover delay before submenus open from 400 ms to 200 ms.")
             .CuSz(Paths.Desktop, "MenuShowDelay", "200", "400")
-            .SignOut().Tags(Standard, Gaming);
+            .SignOut().Tags(Standard);
 
         Group("Gaming");
 
@@ -105,14 +111,16 @@ public sealed class PerformanceTweaks : CatalogSection
                 "Makes sure Game Mode is on, so Windows Update does not install drivers or show restart prompts during games and gives the game priority.")
             .Cu(GameBar, "AutoGameModeEnabled", 1, 1)
             .Cu(GameBar, "AllowAutoGameMode", 1, 1)
-            .Tags(Gaming);
+            .Effect(Effectiveness.Effective, "On by default. Stops Windows Update from installing drivers or showing restart prompts during games and gives the game priority over background work. Turning it off (as some guides suggest) only removes that protection.")
+            .AlsoIn(TweakCategory.Latency).Tags(Standard, Competitive, LaptopBalanced);
 
         T("perf.game-dvr-off", "Game DVR background recording",
                 "Turns off background game recording and captures (Game DVR). Game Bar itself keeps working for its other widgets.")
             .Cu(Paths.GameConfigStore, "GameDVR_Enabled", 0, 1)
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, 1)
             .Lm(@"SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0)
-            .Recommended().Tags(Standard, Gaming, Battery);
+            .Effect(Effectiveness.Effective, "When background recording is on it keeps the GPU video encoder and the disk busy and costs a few percent FPS; this turns it off for good and stops capture hooks from loading into games. Win+G and the performance overlay keep working.")
+            .AlsoIn(TweakCategory.Latency).Recommended().Tags(Standard, Competitive, LaptopBalanced, Battery);
 
         T("perf.gamebar-protocol-fix", "Game Bar integration (no pop-ups after removing it)",
                 "Stops controller Guide button and games from opening Game Bar, and points the ms-gamebar links to a harmless system program so no \"get an app to open this link\" pop-up appears after Game Bar is removed.")
@@ -130,26 +138,31 @@ public sealed class PerformanceTweaks : CatalogSection
         T("perf.hags-on", "Hardware-accelerated GPU scheduling",
                 "Turns on hardware-accelerated GPU scheduling. Only takes effect with a supported GPU and driver (NVIDIA 10-series / AMD RX 5000 / Intel Arc or newer with a WDDM 2.7+ driver). Can lower latency; on some systems it causes stutter, so test your games.")
             .Lm(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2, 1)
-            .Medium().Reboot();
+            .Effect(Effectiveness.Situational, "Lets the GPU manage its own memory queue. Required for DLSS Frame Generation; can lower latency slightly. On some driver and game combinations it causes stutter, so compare with it on and off. Windows 11 turns it on by default for supported GPUs.")
+            .AlsoIn(TweakCategory.Latency).Medium().Reboot();
 
         T("perf.mouse-acceleration-off", "Enhance pointer precision (mouse acceleration)",
                 "Turns off mouse acceleration, so the pointer moves the same distance for the same physical mouse movement. Preferred for games.")
             .CuSz(Mouse, "MouseSpeed", "0", "1")
             .CuSz(Mouse, "MouseThreshold1", "0", "6")
             .CuSz(Mouse, "MouseThreshold2", "0", "10")
-            .SignOut().Tags(Gaming);
+            .Effect(Effectiveness.Effective, "No FPS change, but aim becomes consistent: the same hand movement always turns the same distance. Games with raw input ignore this setting anyway.")
+            .OnLaptops(RiskLevel.Low, "Precision touchpads are not affected (they have their own settings). On older non-Precision touchpads the touchpad uses this setting too and may feel slower.")
+            .AlsoIn(TweakCategory.Latency).SignOut().Tags(Competitive);
 
-        T("perf.foreground-priority", "Foreground app priority",
-                "Sets processor scheduling to give the active window longer, fixed time slices (Win32PrioritySeparation 0x26). The effect is small and mostly visible when the CPU is fully loaded.")
+        T("perf.foreground-priority", "Foreground app priority (Win32PrioritySeparation 0x26)",
+                "Sets Win32PrioritySeparation to 0x26: short, variable time slices with a 3:1 boost for the active window. Often recommended in gaming guides.")
             .Lm(@"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 0x26, 2)
-            .Medium().Tags(Gaming);
+            .Effect(Effectiveness.Placebo, "On Windows 10 and 11 client editions the default value 2 already means short, variable slices with a 3:1 foreground boost, so 0x26 changes nothing. Kept only so a value set by another tool can be seen and reverted.")
+            .AlsoIn(TweakCategory.Latency);
 
         Group("Background activity");
 
         T("perf.background-apps-off", "Background apps (Windows 10)",
                 "Turns off the global \"Let apps run in the background\" switch for Store apps. On Windows 11 use the policy option below.")
             .Cu(@"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, 0)
-            .Win10Only().Tags(Gaming, Battery);
+            .Effect(Effectiveness.Situational, "Saves a little RAM and battery when many Store apps are installed. No FPS change.")
+            .Win10Only().Tags(Battery);
 
         T("perf.background-apps-policy", "Background apps (policy)",
                 "Policy that stops Store apps from running in the background. Mail, calendar and other Store apps only update while open, and their notifications may be delayed.")

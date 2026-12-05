@@ -58,7 +58,7 @@ public sealed class InterfaceTweaks : CatalogSection
         T("ui.taskbar-end-task", "\"End task\" in the taskbar right-click menu",
                 "Adds End task to the right-click menu of taskbar buttons, which force-closes a frozen app.")
             .Cu(Paths.Advanced + @"\TaskbarDeveloperSettings", "TaskbarEndTask", 1)
-            .Win11(22631).Explorer().Recommended().Tags(Standard, Gaming);
+            .Win11(22631).Explorer().Recommended().Tags(Standard);
 
         T("ui.taskbar-last-active-click", "Clicking a grouped app opens its last window",
                 "Clicking a taskbar button with several windows opens the last active window instead of showing thumbnails.")
@@ -163,7 +163,7 @@ public sealed class InterfaceTweaks : CatalogSection
                 "Policy: Start / taskbar search only searches this PC and no longer sends what you type to Bing.")
             .Cu(Paths.ExplorerPolicy, "DisableSearchBoxSuggestions", 1)
             .Cu(Paths.Search, "BingSearchEnabled", 0, 1, max: 21999)
-            .Explorer().Recommended().Tags(Standard, Gaming, Battery, Privacy, Debloat);
+            .Explorer().Recommended().Tags(Standard, Battery, Privacy, Debloat);
 
         T("ui.store-search-results-off", "Microsoft Store results in Start search",
                 "Denies write access to the Store's local search database so Start search stops showing Store app suggestions.")
@@ -192,7 +192,7 @@ public sealed class InterfaceTweaks : CatalogSection
         T("ui.explorer-show-extensions", "Show file extensions",
                 "Shows extensions such as .exe and .pdf for known file types, which makes disguised files (invoice.pdf.exe) easy to spot.")
             .Cu(Paths.Advanced, "HideFileExt", 0, 1)
-            .Explorer().Recommended().Tags(Standard, Gaming, Privacy);
+            .Explorer().Recommended().Tags(Standard, Privacy);
 
         T("ui.explorer-show-hidden", "Show hidden files and folders",
                 "Shows hidden files and folders. Protected operating system files stay hidden.")
@@ -251,7 +251,7 @@ public sealed class InterfaceTweaks : CatalogSection
             .DelKey(RegHive.CurrentUser, @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\BagMRU", countsForStatus: false)
             .DelKey(RegHive.CurrentUser, @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags", countsForStatus: false)
             .CuSz(@"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell", "FolderType", "NotSpecified")
-            .Explorer().Tags(Gaming);
+            .Explorer();
 
         T("ui.explorer-compact", "Compact view",
                 "Reduces the spacing between items in File Explorer (Windows 11).")
@@ -286,7 +286,7 @@ public sealed class InterfaceTweaks : CatalogSection
         T("ui.classic-context-menu", "Classic right-click menu",
                 "Restores the full Windows 10 style right-click menu on Windows 11 (no \"Show more options\" step).")
             .Reg(RegHive.CurrentUser, Paths.ClsidCu + @"\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", "", RegValue.Sz(string.Empty))
-            .Win11().Explorer().Recommended().Tags(Standard, Gaming);
+            .Win11().Explorer().Recommended().Tags(Standard);
 
         Blocker("ui.context-give-access-off", "Remove \"Give access to\"", "{f81e9010-6ea4-11ce-a7ff-00aa003ca9f6}", "Removes the legacy \"Give access to\" sharing entry.");
         Blocker("ui.context-share-off", "Remove \"Share\"", "{e2bf9676-5f8f-435c-97eb-11607a5bedf7}", "Removes the modern \"Share\" entry.");
@@ -371,7 +371,7 @@ public sealed class InterfaceTweaks : CatalogSection
             .CuSz(Accessibility + @"\StickyKeys", "Flags", "506", "510")
             .CuSz(Accessibility + @"\Keyboard Response", "Flags", "122", "126")
             .CuSz(Accessibility + @"\ToggleKeys", "Flags", "58", "62")
-            .SignOut().Recommended().Tags(Standard, Gaming);
+            .SignOut().Recommended().Tags(Standard);
 
         T("ui.numlock-on", "Num Lock on at startup",
                 "Turns Num Lock on at the sign-in screen and after sign-in.")

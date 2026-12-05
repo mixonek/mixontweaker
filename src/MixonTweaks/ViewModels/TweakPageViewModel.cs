@@ -3,6 +3,7 @@ using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MixonTweaks.Core.Engine;
+using MixonTweaks.Core.Platform;
 using MixonTweaks.Core.Services;
 using MixonTweaks.Tweaks;
 
@@ -110,7 +111,7 @@ public sealed partial class TweakPageViewModel : PageViewModel
             QuickSelectTitle = "Service presets";
             QuickSelectNote = "A preset only selects services; nothing changes until you press Apply. Every change can be reverted to the exact original startup type.";
             QuickSelections = new[] { Presets.ServiceSafe, Presets.ServiceGaming, Presets.ServiceAggressive }
-                .Select(p => new PresetChoice(p, items, "services"))
+                .Select(p => new PresetChoice(p, items, "services", host.Services.Profile))
                 .ToList();
         }
         else if (category == TweakCategory.Debloat)
@@ -120,13 +121,13 @@ public sealed partial class TweakPageViewModel : PageViewModel
             QuickSelections = new[]
                 {
                     new Preset("apps-recommended", "Recommended", "Apps almost nobody uses (Microsoft and promoted third-party apps).", string.Empty,
-                        t => t.Recommended && t.Actions.Any(a => a is Core.Engine.Actions.AppxRemoveAction)),
+                        (t, _) => t.Recommended && t.Actions.Any(a => a is Core.Engine.Actions.AppxRemoveAction)),
                     new Preset("apps-gaming", "Gaming apps", "Xbox apps and Game Bar. Do not remove them if you play Game Pass or Xbox games.", string.Empty,
-                        t => t.Tags.Contains(PresetTags.AppGaming)),
+                        (t, _) => t.Tags.Contains(PresetTags.AppGaming)),
                     new Preset("apps-oem", "Manufacturer apps", "Preinstalled apps from HP, Dell, Lenovo, ASUS and others that are present on this PC.", string.Empty,
-                        t => t.Tags.Contains(PresetTags.AppOem)),
+                        (t, _) => t.Tags.Contains(PresetTags.AppOem)),
                 }
-                .Select(p => new PresetChoice(p, items, "apps"))
+                .Select(p => new PresetChoice(p, items, "apps", host.Services.Profile))
                 .ToList();
         }
     }
@@ -159,7 +160,7 @@ public sealed partial class TweakPageViewModel : PageViewModel
 
         foreach (var item in List.Items)
         {
-            item.IsSelected = choice.Preset.Selector(item.Definition) && item.IsAvailable && !item.IsApplied;
+            item.IsSelected = choice.Preset.Includes(item.Definition, Host.Services.Profile) && item.IsAvailable && !item.IsApplied;
         }
     }
 }
@@ -167,10 +168,10 @@ public sealed partial class TweakPageViewModel : PageViewModel
 /// <summary>A preset button that selects matching items.</summary>
 public sealed class PresetChoice
 {
-    public PresetChoice(Preset preset, IReadOnlyList<TweakItemViewModel> items, string noun)
+    public PresetChoice(Preset preset, IReadOnlyList<TweakItemViewModel> items, string noun, SystemProfile profile)
     {
         Preset = preset;
-        Count = items.Count(i => preset.Selector(i.Definition));
+        Count = items.Count(i => preset.Includes(i.Definition, profile));
         Noun = noun;
     }
 

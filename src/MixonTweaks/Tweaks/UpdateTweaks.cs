@@ -45,7 +45,7 @@ public sealed class UpdateTweaks : CatalogSection
         T("upd.no-auto-reboot", "No automatic restart while signed in",
                 "Policy: Windows does not restart automatically to finish updates while a user is signed in.")
             .Lm(Paths.AutoUpdate, "NoAutoRebootWithLoggedOnUsers", 1)
-            .NotHome().Recommended().Tags(Standard, Gaming);
+            .NotHome().Recommended().Tags(Standard);
 
         T("upd.asap-off", "Get the latest updates as soon as they are available",
                 "Turns off the Settings toggle that installs optional non-security feature updates early.")
@@ -62,7 +62,7 @@ public sealed class UpdateTweaks : CatalogSection
                 "Policy: updates and Store apps are downloaded only from Microsoft (HTTP), never from or to other PCs (DODownloadMode = 0).")
             .Lm(@"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0)
             .AlsoIn(TweakCategory.Network)
-            .Recommended().Tags(Standard, Gaming, Battery, Privacy);
+            .Recommended().Tags(Standard, Battery, Privacy);
 
         T("upd.device-metadata-off", "Device companion apps and icons from the internet",
                 "Policy: Windows no longer downloads device metadata (manufacturer apps and icons) when a device is connected.")

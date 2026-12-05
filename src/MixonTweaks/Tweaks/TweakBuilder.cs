@@ -340,7 +340,13 @@ public static class PresetTags
 {
     public const string Minimal = "minimal";
     public const string Standard = "standard";
-    public const string Gaming = "gaming";
+
+    /// <summary>Competitive (lowest latency): changes that measurably lower input lag or stutter.</summary>
+    public const string Competitive = "competitive";
+
+    /// <summary>Laptop Balanced: low-risk changes that help games on laptops without touching power plans.</summary>
+    public const string LaptopBalanced = "laptop-balanced";
+
     public const string Battery = "battery";
     public const string Privacy = "privacy";
     public const string Debloat = "debloat";

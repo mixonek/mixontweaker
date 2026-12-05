@@ -10,12 +10,21 @@ public sealed class CatalogTests
 {
     private static IReadOnlyList<TweakDefinition> Catalog => TweakCatalog.All;
 
+    private static readonly SystemProfile[] Profiles =
+    {
+        DeviceProfiles.Desktop11,
+        DeviceProfiles.Desktop10,
+        DeviceProfiles.Laptop11,
+        DeviceProfiles.Laptop10,
+    };
+
     private static readonly Dictionary<TweakCategory, string> Prefix = new()
     {
         [TweakCategory.Privacy] = "privacy.",
         [TweakCategory.Services] = "svc.",
         [TweakCategory.Debloat] = "debloat.",
         [TweakCategory.Performance] = "perf.",
+        [TweakCategory.Latency] = "lat.",
         [TweakCategory.Laptop] = "laptop.",
         [TweakCategory.Network] = "net.",
         [TweakCategory.Interface] = "ui.",
@@ -93,9 +102,9 @@ public sealed class CatalogTests
     [Fact]
     public void PresetsDoNotContainConflictingTweaks()
     {
-        foreach (var preset in Presets.BuiltIn.Append(Presets.ServiceSafe).Append(Presets.ServiceGaming).Append(Presets.ServiceAggressive))
+        foreach (var (preset, profile) in Presets.BuiltIn.Append(Presets.ServiceSafe).Append(Presets.ServiceGaming).Append(Presets.ServiceAggressive).SelectMany(p => Profiles.Select(profile => (p, profile))))
         {
-            var tweaks = preset.Select(Catalog);
+            var tweaks = preset.Select(Catalog, profile);
             var exclusive = tweaks.Where(t => t.ExclusiveGroup is not null).GroupBy(t => t.ExclusiveGroup).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
             Assert.True(exclusive.Count == 0, $"{preset.Name} contains alternatives of {string.Join(", ", exclusive)}");
 
@@ -120,16 +129,17 @@ public sealed class CatalogTests
     public void RevertAllPresetIsSpecial()
     {
         Assert.Single(Presets.BuiltIn, p => p.RevertsEverything);
-        Assert.All(Presets.BuiltIn.Where(p => !p.RevertsEverything), p => Assert.NotEmpty(p.Select(Catalog)));
-        Assert.NotEmpty(Presets.ServiceSafe.Select(Catalog));
+        Assert.All(Presets.BuiltIn.Where(p => !p.RevertsEverything), p => Assert.NotEmpty(p.Select(Catalog, DeviceProfiles.Laptop11)));
+        Assert.Empty(Presets.BuiltIn.Single(p => p.RevertsEverything).Select(Catalog, DeviceProfiles.Desktop11));
+        Assert.NotEmpty(Presets.ServiceSafe.Select(Catalog, DeviceProfiles.Desktop11));
     }
 
     [Fact]
     public void ServicePresetsAreNested()
     {
-        var safe = Presets.ServiceSafe.Select(Catalog).Select(t => t.Id).ToHashSet();
-        var gaming = Presets.ServiceGaming.Select(Catalog).Select(t => t.Id).ToHashSet();
-        var aggressive = Presets.ServiceAggressive.Select(Catalog).Select(t => t.Id).ToHashSet();
+        var safe = Presets.ServiceSafe.Select(Catalog, DeviceProfiles.Desktop11).Select(t => t.Id).ToHashSet();
+        var gaming = Presets.ServiceGaming.Select(Catalog, DeviceProfiles.Desktop11).Select(t => t.Id).ToHashSet();
+        var aggressive = Presets.ServiceAggressive.Select(Catalog, DeviceProfiles.Desktop11).Select(t => t.Id).ToHashSet();
         Assert.True(safe.IsSubsetOf(gaming));
         Assert.True(gaming.IsSubsetOf(aggressive));
     }
@@ -144,7 +154,7 @@ public sealed class CatalogTests
     [Fact]
     public async Task RegistryOnlyTweaksRoundTripOnWindows11()
     {
-        await RoundTripAsync(new SystemProfile(26100, 2000, "24H2", "Professional", true));
+        await RoundTripAsync(new SystemProfile(26100, 2000, "24H2", "Professional", true) { PortableChassis = true, IsModernStandby = true });
     }
 
     [Fact]

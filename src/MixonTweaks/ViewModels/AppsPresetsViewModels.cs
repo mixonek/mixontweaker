@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using MixonTweaks.Core.Engine;
+using MixonTweaks.Core.Platform;
 using MixonTweaks.Core.Services;
 using MixonTweaks.Tweaks;
 
@@ -214,10 +215,10 @@ public sealed partial class AppInstallerViewModel : PageViewModel
 
 public sealed class PresetCardViewModel
 {
-    public PresetCardViewModel(Preset preset, IReadOnlyList<TweakItemViewModel> items)
+    public PresetCardViewModel(Preset preset, IReadOnlyList<TweakItemViewModel> items, SystemProfile profile)
     {
         Preset = preset;
-        Matching = items.Where(i => preset.Selector(i.Definition)).ToList();
+        Matching = items.Where(i => preset.Includes(i.Definition, profile)).ToList();
     }
 
     public Preset Preset { get; }
@@ -246,7 +247,7 @@ public sealed partial class PresetsViewModel : PageViewModel
         : base(main, "presets", "Presets", "", "Ready-made selections, plus import and export of your own selection as a JSON file.", "Tools")
     {
         Main = main;
-        Cards = Presets.BuiltIn.Select(p => new PresetCardViewModel(p, main.AllItems)).ToList();
+        Cards = Presets.BuiltIn.Select(p => new PresetCardViewModel(p, main.AllItems, main.Services.Profile)).ToList();
     }
 
     public MainViewModel Main { get; }
