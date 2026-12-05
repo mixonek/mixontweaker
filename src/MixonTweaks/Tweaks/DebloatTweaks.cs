@@ -84,7 +84,7 @@ public sealed class DebloatTweaks : CatalogSection
         new("MicrosoftWindows.CrossDevice", "Cross Device Experience Host", null, Kind.Optional, "Phone Link features in Start and File Explorer use it."),
         new("MicrosoftCorporationII.QuickAssist", "Quick Assist", "9P7BP5VNWKX5", Kind.Optional, "Used to get or give remote help."),
         new("Microsoft.XboxApp", "Xbox Console Companion", null, Kind.Gaming),
-        new("Microsoft.GamingApp", "Xbox app", "9MV0B5HZVK9Z", Kind.Gaming, "Needed for Game Pass PC games."),
+        new("Microsoft.GamingApp", "Xbox app", "9MV0B5HZVK9Z", Kind.Gaming, "Needed for Game Pass PC games: they cannot be installed, updated or started without it.", Risk: RiskLevel.Medium),
         new("Microsoft.XboxGamingOverlay", "Xbox Game Bar", "9NZKPSTSNW4P", Kind.Gaming, "Win+G, game clips and the performance overlay stop working."),
         new("Microsoft.XboxGameOverlay", "Xbox Game Bar plugin", null, Kind.Gaming),
         new("Microsoft.XboxSpeechToTextOverlay", "Xbox speech-to-text overlay", null, Kind.Gaming),
@@ -138,7 +138,7 @@ public sealed class DebloatTweaks : CatalogSection
 
     private static readonly App[] OemApps =
     {
-        new("AD2F1837.OMENCommandCenter", "HP OMEN Gaming Hub", null, Kind.Oem),
+        new("AD2F1837.OMENCommandCenter", "HP OMEN Gaming Hub", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
         new("AD2F1837.HPAIExperienceCenter", "HP AI Companion", null, Kind.Oem),
         new("AD2F1837.HPConnectedMusic", "HP Connected Music", null, Kind.Oem),
         new("AD2F1837.HPConnectedPhotopoweredbySnapfish", "HP Connected Photo", null, Kind.Oem),
@@ -147,7 +147,7 @@ public sealed class DebloatTweaks : CatalogSection
         new("AD2F1837.HPFileViewer", "HP File Viewer", null, Kind.Oem),
         new("AD2F1837.HPJumpStarts", "HP JumpStarts", null, Kind.Oem),
         new("AD2F1837.HPPCHardwareDiagnosticsWindows", "HP PC Hardware Diagnostics", null, Kind.Oem),
-        new("AD2F1837.HPPowerManager", "HP Power Manager", null, Kind.Oem),
+        new("AD2F1837.HPPowerManager", "HP Power Manager", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
         new("AD2F1837.HPPrinterControl", "HP Printer Control", null, Kind.Oem),
         new("AD2F1837.HPPrivacySettings", "HP Privacy Settings", null, Kind.Oem),
         new("AD2F1837.HPQuickDrop", "HP QuickDrop", null, Kind.Oem),
@@ -159,19 +159,19 @@ public sealed class DebloatTweaks : CatalogSection
         new("AD2F1837.HPWelcome", "HP Welcome", null, Kind.Oem),
         new("AD2F1837.HPWorkWell", "HP WorkWell", null, Kind.Oem),
         new("AD2F1837.myHP", "myHP", null, Kind.Oem),
-        new("E046963F.LenovoCompanion", "Lenovo Vantage", null, Kind.Oem, "Battery charge thresholds and conservation mode are set in Vantage."),
-        new("LenovoCompanyLimited.LenovoVantageService", "Lenovo Vantage Service", null, Kind.Oem),
+        new("E046963F.LenovoCompanion", "Lenovo Vantage", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
+        new("LenovoCompanyLimited.LenovoVantageService", "Lenovo Vantage Service", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
         new("E0469640.SmartAppearance", "Lenovo Smart Appearance", null, Kind.Oem),
         new("DellInc.DellSupportAssistforPCs", "Dell SupportAssist", null, Kind.Oem),
         new("DellInc.DellDigitalDelivery", "Dell Digital Delivery", null, Kind.Oem),
         new("DellInc.DellMobileConnect", "Dell Mobile Connect", null, Kind.Oem),
-        new("AcerIncorporated.AcerCareCenterS", "Acer Care Center", null, Kind.Oem),
+        new("AcerIncorporated.AcerCareCenterS", "Acer Care Center", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
         new("AcerIncorporated.AcerRegistration", "Acer Registration", null, Kind.Oem),
-        new("B9ECED6F.ASUSPCAssistant", "MyASUS", null, Kind.Oem, "Battery health charging and fan modes are set in MyASUS."),
+        new("B9ECED6F.ASUSPCAssistant", "MyASUS", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
         new("B9ECED6F.Glidex", "ASUS GlideX", null, Kind.Oem),
         new("B9ECED6F.ScreenPadMaster", "ASUS ScreenPad", null, Kind.Oem),
-        new("9426MICRO-STARINTERNATION.MSICenter", "MSI Center", null, Kind.Oem),
-        new("9426MICRO-STARINTERNATION.BusinessCenter", "MSI Center Pro", null, Kind.Oem),
+        new("9426MICRO-STARINTERNATION.MSICenter", "MSI Center", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
+        new("9426MICRO-STARINTERNATION.BusinessCenter", "MSI Center Pro", null, Kind.Oem, "Controls fans, performance modes, battery charge limits or Fn keys on this brand's laptops; removing it can leave the fans, keyboard backlight or charge limit stuck in their current mode.", Risk: RiskLevel.High),
         new("SAMSUNGELECTRONICSCoLtd.SamsungQuickShare", "Samsung Quick Share", null, Kind.Oem),
         new("SAMSUNGELECTRONICSCO.LTD.PCGallery", "Samsung Gallery", null, Kind.Oem),
         new("SAMSUNGELECTRONICSCoLtd.SamsungFlux", "Samsung Flow", null, Kind.Oem),
@@ -298,7 +298,7 @@ public sealed class DebloatTweaks : CatalogSection
             case Kind.Gaming:
                 builder.Tags(AppGaming);
                 break;
-            case Kind.Oem:
+            case Kind.Oem when app.Risk != RiskLevel.High:
                 builder.Tags(AppOem);
                 break;
         }
@@ -310,6 +310,11 @@ public sealed class DebloatTweaks : CatalogSection
         else if (app.Risk == RiskLevel.High)
         {
             builder.High();
+        }
+
+        if (app.Risk != RiskLevel.Low && app.Note.Length > 0)
+        {
+            builder.Warning(app.Note);
         }
     }
 

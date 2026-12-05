@@ -21,6 +21,25 @@ public enum RestartKind
     Reboot,
 }
 
+/// <summary>
+/// What a tweak really does for performance or latency (or, for non-performance tweaks, whether it does what
+/// it says). Measured or documented behavior, not marketing.
+/// </summary>
+public enum Effectiveness
+{
+    /// <summary>Does what it says on every supported PC.</summary>
+    Effective,
+
+    /// <summary>Helps only on some hardware, drivers or games; neutral elsewhere.</summary>
+    Situational,
+
+    /// <summary>No measurable effect on current Windows (kept so users can undo it, or set it consciously).</summary>
+    Placebo,
+
+    /// <summary>Usually makes things worse (performance, battery, stability or security). Opt-in only, never in presets.</summary>
+    Harmful,
+}
+
 /// <summary>Device types a tweak is meant for.</summary>
 public enum DeviceScope
 {
@@ -49,6 +68,7 @@ public enum TweakCategory
     Interface,
     Updates,
     Features,
+    Latency,
 }
 
 /// <summary>Display information for categories.</summary>
@@ -64,6 +84,7 @@ public static class CategoryInfo
         TweakCategory.Network => "Network",
         TweakCategory.Interface => "UI & Explorer",
         TweakCategory.Updates => "Windows Update",
+        TweakCategory.Latency => "Latency & Timing",
         _ => "Windows Features",
     };
 
@@ -77,6 +98,7 @@ public static class CategoryInfo
         TweakCategory.Network => "TCP/IP behaviour, IPv6, name resolution hardening and hosts file blocking.",
         TweakCategory.Interface => "Taskbar, Start, File Explorer, context menu, theme and accessibility prompts.",
         TweakCategory.Updates => "Windows Update behaviour using official policies only.",
+        TweakCategory.Latency => "Everything that affects input and frame delay: power, GPU scheduling, windowed games, MMCSS, timers, mouse and network. Each tweak says honestly whether it helps.",
         _ => "Optional Windows features and capabilities (DISM). Output is shown live in the log.",
     };
 
@@ -91,6 +113,7 @@ public static class CategoryInfo
         TweakCategory.Network => "",
         TweakCategory.Interface => "",
         TweakCategory.Updates => "",
+        TweakCategory.Latency => "",
         _ => "",
     };
 }
@@ -137,6 +160,32 @@ public sealed class TweakDefinition
     public IReadOnlyList<TweakCategory> AlsoIn { get; init; } = Array.Empty<TweakCategory>();
 
     public required IReadOnlyList<TweakAction> Actions { get; init; }
+
+    /// <summary>Honest classification of the effect (see <see cref="Engine.Effectiveness"/>).</summary>
+    public Effectiveness Effectiveness { get; init; } = Effectiveness.Effective;
+
+    /// <summary>What the tweak does for performance or latency, shown in the details. Null for non-performance tweaks.</summary>
+    public string? EffectNote { get; init; }
+
+    /// <summary>Risk on laptops when it is higher than <see cref="Risk"/> (power management on battery).</summary>
+    public RiskLevel? LaptopRisk { get; init; }
+
+    /// <summary>Extra warning shown on laptops.</summary>
+    public string? LaptopWarning { get; init; }
+
+    /// <summary>Not offered on Modern Standby (S0) devices (for example the classic High Performance plans).</summary>
+    public bool NotOnModernStandby { get; init; }
+
+    /// <summary>Only meaningful on Modern Standby (S0) devices.</summary>
+    public bool ModernStandbyOnly { get; init; }
+
+    /// <summary>Risk on the given device (laptops can have a higher risk).</summary>
+    public RiskLevel RiskFor(SystemProfile profile) => profile.IsLaptop && LaptopRisk is { } laptop && laptop > Risk ? laptop : Risk;
+
+    /// <summary>Warning on the given device (laptop warnings are added on laptops).</summary>
+    public string? WarningFor(SystemProfile profile) => profile.IsLaptop && LaptopWarning is not null
+        ? (Warning is null ? LaptopWarning : $"{Warning} {LaptopWarning}")
+        : Warning;
 
     /// <summary>Set when part of the change cannot be undone automatically (explains why).</summary>
     public string? Irreversible { get; init; }

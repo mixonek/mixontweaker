@@ -98,14 +98,24 @@ public sealed class TweakEngine
             return tweak.MaxBuild < 22000 ? "Only for Windows 10" : $"Only for Windows builds up to {tweak.MaxBuild}";
         }
 
-        if (tweak.Device == DeviceScope.LaptopOnly && !Profile.HasBattery)
+        if (tweak.Device == DeviceScope.LaptopOnly && !Profile.IsLaptop)
         {
-            return "Laptops only (no battery detected)";
+            return "Laptops only (this PC is a desktop)";
         }
 
-        if (tweak.Device == DeviceScope.DesktopOnly && Profile.HasBattery)
+        if (tweak.Device == DeviceScope.DesktopOnly && Profile.IsLaptop)
         {
-            return "Desktops only (a battery was detected)";
+            return "Desktops only (not safe or not useful on laptops)";
+        }
+
+        if (tweak.NotOnModernStandby && Profile.IsModernStandby)
+        {
+            return "Not on Modern Standby devices: Windows hides the classic High and Ultimate Performance plans there. Use Settings > System > Power > Power mode instead.";
+        }
+
+        if (tweak.ModernStandbyOnly && !Profile.IsModernStandby)
+        {
+            return "Only for devices that sleep with Modern Standby (S0); this PC already uses classic sleep";
         }
 
         if (tweak.Edition == EditionRequirement.NotHome && Profile.IsHome)

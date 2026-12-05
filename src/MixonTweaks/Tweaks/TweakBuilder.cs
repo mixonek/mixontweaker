@@ -24,6 +24,13 @@ public sealed class TweakBuilder
     private bool _recommended;
     private string? _warning;
     private string? _exclusive;
+    private Effectiveness _effectiveness = Effectiveness.Effective;
+    private string? _effectNote;
+    private RiskLevel? _laptopRisk;
+    private string? _laptopWarning;
+    private bool _notOnModernStandby;
+    private bool _modernStandbyOnly;
+    private string? _irreversible;
 
     public TweakBuilder(string id, string name, string description, TweakCategory category, string group)
     {
@@ -143,6 +150,40 @@ public sealed class TweakBuilder
         return this;
     }
 
+    /// <summary>Classifies the effect and says what it really does for performance or latency.</summary>
+    public TweakBuilder Effect(Effectiveness effectiveness, string note)
+    {
+        _effectiveness = effectiveness;
+        _effectNote = note;
+        return this;
+    }
+
+    /// <summary>Raises the risk on laptops and adds a laptop warning.</summary>
+    public TweakBuilder OnLaptops(RiskLevel risk, string warning)
+    {
+        _laptopRisk = risk;
+        _laptopWarning = warning;
+        return this;
+    }
+
+    public TweakBuilder NotOnModernStandby()
+    {
+        _notOnModernStandby = true;
+        return this;
+    }
+
+    public TweakBuilder ModernStandbyOnly()
+    {
+        _modernStandbyOnly = true;
+        return this;
+    }
+
+    public TweakBuilder Irreversible(string reason)
+    {
+        _irreversible = reason;
+        return this;
+    }
+
     // ----- registry -----
     public TweakBuilder Reg(RegHive hive, string path, string name, RegValue value, RegValue? windowsDefault = null, int min = 0, int max = int.MaxValue, bool requireKey = false)
     {
@@ -254,6 +295,13 @@ public sealed class TweakBuilder
         Recommended = _recommended,
         Warning = _warning,
         ExclusiveGroup = _exclusive,
+        Effectiveness = _effectiveness,
+        EffectNote = _effectNote,
+        LaptopRisk = _laptopRisk,
+        LaptopWarning = _laptopWarning,
+        NotOnModernStandby = _notOnModernStandby,
+        ModernStandbyOnly = _modernStandbyOnly,
+        Irreversible = _irreversible,
         Tags = new HashSet<string>(_tags, StringComparer.OrdinalIgnoreCase),
         AlsoIn = _alsoIn.ToList(),
         Actions = _actions.ToList(),
