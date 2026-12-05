@@ -59,18 +59,22 @@ SAFETY
 
 FILES
 -----
-MixonTweaks creates a folder named MixonTweaksFiles next to MixonTweaks.exe.
-If that folder cannot be written (for example under Program Files), it uses
-%LOCALAPPDATA%\MixonTweaks\MixonTweaksFiles instead and tells you so.
+MixonTweaks keeps its data in %LOCALAPPDATA%\MixonTweaks, so backups stay
+in place when you move the exe, rename it or start it from the zip file.
+Backups from older builds (a MixonTweaksFiles folder next to the exe) are
+copied in automatically the first time.
 
-  Logs\      one log file per start (mixontweaks_YYYY-MM-DD_HH-mm-ss.log),
-             the newest 30 are kept
-  Backups\   original values of applied tweaks (JSON and .reg), network
-             configuration and hosts file copies
-  Config\    settings.json and protected-apps.json
-  Exports\   exported presets, system information and power reports
+  logs\      one log file per start (mixontweaks_YYYY-MM-DD_HH-mm-ss.log),
+             a new file every 5 MB, the newest 30 are kept; your user name
+             is masked
+  backups\   original-state.json (your system before the first change),
+             one backup per applied tweak (JSON and .reg), the journal,
+             network configuration and hosts file copies
+  config\    settings.json and protected-apps.json
+  exports\   exported presets, backups, system information and reports
 
-Keep the Backups folder: it is what Revert uses.
+Keep the backups folder: it is what Revert uses. Settings > Export backups
+saves a copy you can import again after reinstalling Windows or the app.
 
 
 REMOVE

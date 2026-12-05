@@ -1,21 +1,29 @@
+using System.Text.Json;
+
 namespace MixonTweaks.Core;
 
 /// <summary>
-/// The MixonTweaksFiles folder and its sub folders. Everything the program writes goes here.
+/// The program's data folder, %LOCALAPPDATA%\MixonTweaks, and its sub folders. Everything the program
+/// writes goes here, so backups survive when the exe is moved, renamed or started from a zip file.
 /// </summary>
 public sealed class DataFolders
 {
-    public const string FolderName = "MixonTweaksFiles";
+    /// <summary>Name of the folder under %LOCALAPPDATA%.</summary>
+    public const string AppFolderName = "MixonTweaks";
 
-    private DataFolders(string root, bool isFallback, string? fallbackReason)
+    /// <summary>Name of the folder that older builds created next to the exe.</summary>
+    public const string LegacyFolderName = "MixonTweaksFiles";
+
+    private const string MigrationFile = "migrated-folders.json";
+
+    private DataFolders(string root, IReadOnlyList<string> migratedFrom)
     {
         Root = root;
-        IsFallback = isFallback;
-        FallbackReason = fallbackReason;
-        Logs = Path.Combine(root, "Logs");
-        Backups = Path.Combine(root, "Backups");
-        Config = Path.Combine(root, "Config");
-        Exports = Path.Combine(root, "Exports");
+        Logs = Path.Combine(root, "logs");
+        Backups = Path.Combine(root, "backups");
+        Config = Path.Combine(root, "config");
+        Exports = Path.Combine(root, "exports");
+        MigratedFrom = migratedFrom;
     }
 
     public string Root { get; }
@@ -28,44 +36,25 @@ public sealed class DataFolders
 
     public string Exports { get; }
 
-    /// <summary>True when the folder next to the exe was not writable and the LocalAppData copy is used.</summary>
-    public bool IsFallback { get; }
-
-    /// <summary>Why the folder next to the exe could not be used (only set when <see cref="IsFallback"/>).</summary>
-    public string? FallbackReason { get; }
+    /// <summary>Old data folders whose backups and settings were copied in during this start.</summary>
+    public IReadOnlyList<string> MigratedFrom { get; }
 
     /// <summary>
-    /// Creates MixonTweaksFiles next to the exe. When that location is not writable the folder is
-    /// created under %LOCALAPPDATA%\MixonTweaks instead.
+    /// Creates %LOCALAPPDATA%\MixonTweaks with its sub folders and copies backups and settings from the
+    /// folders older builds used (MixonTweaksFiles next to the exe, or under LocalAppData). Each old
+    /// folder is copied once; files that already exist in the new folder are never overwritten.
     /// </summary>
-    public static DataFolders Initialize(string exeDirectory, string localAppData)
+    public static DataFolders Initialize(string localAppData, IEnumerable<string> legacyRoots)
     {
-        var primary = Path.Combine(exeDirectory, FolderName);
-        var reason = TryPrepare(primary);
-        if (reason is null)
+        if (string.IsNullOrWhiteSpace(localAppData))
         {
-            return new DataFolders(primary, false, null);
+            throw new IOException("MixonTweaks could not find the LocalAppData folder of the current user.");
         }
 
-        var fallback = Path.Combine(localAppData, "MixonTweaks", FolderName);
-        var fallbackProblem = TryPrepare(fallback);
-        if (fallbackProblem is not null)
-        {
-            throw new IOException(
-                $"MixonTweaks could not create its data folder.{Environment.NewLine}" +
-                $"Next to the program: {reason}{Environment.NewLine}In LocalAppData: {fallbackProblem}");
-        }
-
-        return new DataFolders(fallback, true, reason);
-    }
-
-    /// <summary>Creates the folder tree and checks that it is writable. Returns an error text or null.</summary>
-    private static string? TryPrepare(string root)
-    {
+        var root = Path.Combine(localAppData, AppFolderName);
         try
         {
-            Directory.CreateDirectory(root);
-            foreach (var sub in new[] { "Logs", "Backups", "Config", "Exports" })
+            foreach (var sub in new[] { "logs", "backups", "config", "exports" })
             {
                 Directory.CreateDirectory(Path.Combine(root, sub));
             }
@@ -73,11 +62,90 @@ public sealed class DataFolders
             var probe = Path.Combine(root, $".write-test-{Guid.NewGuid():N}.tmp");
             File.WriteAllText(probe, "ok");
             File.Delete(probe);
-            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return ex.Message;
+            throw new IOException($"MixonTweaks could not create its data folder {root}: {ex.Message}", ex);
+        }
+
+        var migrated = Migrate(root, legacyRoots);
+        return new DataFolders(root, migrated);
+    }
+
+    /// <summary>The folders older builds used, in the order they are checked.</summary>
+    public static IReadOnlyList<string> LegacyRoots(string exeDirectory, string localAppData) => new[]
+    {
+        Path.Combine(exeDirectory, LegacyFolderName),
+        Path.Combine(localAppData, AppFolderName, LegacyFolderName),
+    };
+
+    private static List<string> Migrate(string root, IEnumerable<string> legacyRoots)
+    {
+        var markerPath = Path.Combine(root, "config", MigrationFile);
+        var done = ReadMarker(markerPath);
+        var migrated = new List<string>();
+        foreach (var legacy in legacyRoots)
+        {
+            var full = Path.GetFullPath(legacy);
+            if (done.Contains(full) || !Directory.Exists(full))
+            {
+                continue;
+            }
+
+            CopyMissing(Path.Combine(full, "Backups"), Path.Combine(root, "backups"));
+            CopyMissing(Path.Combine(full, "Config"), Path.Combine(root, "config"));
+            done.Add(full);
+            migrated.Add(full);
+        }
+
+        if (migrated.Count > 0)
+        {
+            File.WriteAllText(markerPath, JsonSerializer.Serialize(done.Order(StringComparer.OrdinalIgnoreCase).ToList()));
+        }
+
+        return migrated;
+    }
+
+    private static HashSet<string> ReadMarker(string markerPath)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(markerPath))
+        {
+            return set;
+        }
+
+        try
+        {
+            foreach (var item in JsonSerializer.Deserialize<List<string>>(File.ReadAllText(markerPath)) ?? new List<string>())
+            {
+                set.Add(item);
+            }
+        }
+        catch (JsonException)
+        {
+            // A damaged marker only means old folders are checked again; existing files are never overwritten.
+        }
+
+        return set;
+    }
+
+    private static void CopyMissing(string source, string target)
+    {
+        if (!Directory.Exists(source))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var destination = Path.Combine(target, Path.GetRelativePath(source, file));
+            if (File.Exists(destination))
+            {
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
         }
     }
 }

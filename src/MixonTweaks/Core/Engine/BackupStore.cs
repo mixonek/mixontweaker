@@ -43,7 +43,7 @@ public sealed class TweakBackup
 }
 
 /// <summary>
-/// Stores one JSON file per applied tweak in MixonTweaksFiles\Backups. Reverted backups are moved to
+/// Stores one JSON file per applied tweak in %LOCALAPPDATA%\MixonTweaks\backups. Reverted backups are moved to
 /// Backups\Reverted so the history is kept.
 /// </summary>
 public sealed class BackupStore

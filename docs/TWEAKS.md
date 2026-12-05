@@ -65,7 +65,7 @@ Action types (each implements Detect, Capture, Apply, Restore and RevertToDefaul
      through the official `SystemRestorePointCreationFrequency` value and restored
      afterwards; if System Protection is off the user is asked whether to enable it).
   2. The original state of every action is captured **before** anything changes and
-     written to `MixonTweaksFiles/Backups/<tweak-id>.json`. Registry keys are also
+     written to `backups/<tweak-id>.json`. Registry keys are also
      exported to `Backups/RegExports/<tweak-id>.reg`.
   3. If a backup already exists (tweak applied twice) the original backup is kept, so
      the real original is never overwritten – applying is idempotent.
@@ -86,13 +86,14 @@ Action types (each implements Detect, Capture, Apply, Restore and RevertToDefaul
 
 ### 1.3 Data folder
 
-`MixonTweaksFiles` is created next to `MixonTweaks.exe` (fallback:
-`%LOCALAPPDATA%\MixonTweaks\MixonTweaksFiles`, the user is informed):
+Everything lives in `%LOCALAPPDATA%\MixonTweaks` (per user, independent of where the exe is).
+Older builds kept a `MixonTweaksFiles` folder next to the exe; its backups and settings are copied
+in once, without overwriting anything.
 
-* `Logs/` – `mixontweaks_YYYY-MM-DD_HH-mm-ss.log`, last 30 kept
-* `Backups/` – JSON backups, `.reg` exports, hosts file copies, network config backups
-* `Config/` – `settings.json` (restore point, high-risk confirmation, app removal scope, Explorer restart) and `protected-apps.json` (extra protected app patterns)
-* `Exports/` – default location for exported presets, system information exports and battery / energy / sleep study reports
+* `logs/` – `mixontweaks_YYYY-MM-DD_HH-mm-ss.log`, a new file every 5 MB, last 30 kept, user name and profile path masked
+* `backups/` – `original-state.json`, per-tweak JSON backups, `.reg` exports, `journal.json`, hosts file copies, network config backups
+* `config/` – `settings.json` (restore point, high-risk confirmation, app removal scope, Explorer restart) and `protected-apps.json` (extra protected app patterns)
+* `exports/` – default location for exported presets, backup archives, system information exports and battery / energy / sleep study reports
 
 ### 1.4 Safety rules built into the engine
 

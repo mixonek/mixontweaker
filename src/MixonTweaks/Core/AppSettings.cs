@@ -5,7 +5,7 @@ using MixonTweaks.Core.Platform;
 
 namespace MixonTweaks.Core;
 
-/// <summary>User settings stored in MixonTweaksFiles/Config/settings.json and protected-apps.json.</summary>
+/// <summary>User settings stored in %LOCALAPPDATA%\MixonTweaks\config\settings.json and protected-apps.json.</summary>
 public sealed class AppSettings
 {
     public const string SettingsFile = "settings.json";

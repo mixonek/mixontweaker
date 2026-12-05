@@ -48,7 +48,8 @@ public partial class App : Application
         DataFolders folders;
         try
         {
-            folders = DataFolders.Initialize(AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            folders = DataFolders.Initialize(localAppData, DataFolders.LegacyRoots(AppContext.BaseDirectory, localAppData));
         }
         catch (IOException ex)
         {
@@ -64,7 +65,11 @@ public partial class App : Application
 
         _log.Info("MixonTweaks started.");
         _log.Info($"Executable: {Environment.ProcessPath}");
-        _log.Info($"Data folder: {folders.Root}{(folders.IsFallback ? $" (fallback: {folders.FallbackReason})" : string.Empty)}");
+        _log.Info($"Data folder: {folders.Root}");
+        foreach (var old in folders.MigratedFrom)
+        {
+            _log.Info($"Backups and settings copied from the old data folder {old}.");
+        }
 
         AppServices services;
         try
@@ -87,13 +92,6 @@ public partial class App : Application
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();
-
-        if (folders.IsFallback)
-        {
-            model.Dialogs.Info(
-                "Data folder",
-                $"The folder next to MixonTweaks.exe cannot be written to:\n{folders.FallbackReason}\n\nLogs, backups and settings are stored here instead:\n{folders.Root}");
-        }
     }
 
     protected override void OnExit(ExitEventArgs e)

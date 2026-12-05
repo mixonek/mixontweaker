@@ -101,27 +101,61 @@ public sealed class ParserTests
     }
 
     [Fact]
-    public void DataFoldersFallBackWhenExeFolderIsNotWritable()
+    public void DataFoldersLiveInLocalAppDataAndCopyOldBackupsOnce()
     {
         var root = Path.Combine(Path.GetTempPath(), "mixontweaks-tests", Guid.NewGuid().ToString("N"));
         try
         {
             var exeDir = Path.Combine(root, "exe");
-            Directory.CreateDirectory(exeDir);
-            File.WriteAllText(Path.Combine(exeDir, DataFolders.FolderName), "a file blocks the folder");
             var local = Path.Combine(root, "local");
-            var folders = DataFolders.Initialize(exeDir, local);
-            Assert.True(folders.IsFallback);
-            Assert.StartsWith(local, folders.Root, StringComparison.Ordinal);
-            Assert.True(Directory.Exists(folders.Logs) && Directory.Exists(folders.Backups) && Directory.Exists(folders.Config) && Directory.Exists(folders.Exports));
+            var legacy = Path.Combine(exeDir, DataFolders.LegacyFolderName);
+            Directory.CreateDirectory(Path.Combine(legacy, "Backups", "Reverted"));
+            Directory.CreateDirectory(Path.Combine(legacy, "Config"));
+            File.WriteAllText(Path.Combine(legacy, "Backups", "t1.json"), "old t1");
+            File.WriteAllText(Path.Combine(legacy, "Backups", "Reverted", "t0.json"), "old t0");
+            File.WriteAllText(Path.Combine(legacy, "Config", "settings.json"), "{}");
 
-            var normal = DataFolders.Initialize(Path.Combine(root, "ok"), local);
-            Assert.False(normal.IsFallback);
+            var folders = DataFolders.Initialize(local, DataFolders.LegacyRoots(exeDir, local));
+            Assert.Equal(Path.Combine(local, DataFolders.AppFolderName), folders.Root);
+            Assert.True(Directory.Exists(folders.Logs) && Directory.Exists(folders.Backups) && Directory.Exists(folders.Config) && Directory.Exists(folders.Exports));
+            Assert.Equal("old t1", File.ReadAllText(Path.Combine(folders.Backups, "t1.json")));
+            Assert.True(File.Exists(Path.Combine(folders.Backups, "Reverted", "t0.json")));
+            Assert.True(File.Exists(Path.Combine(folders.Config, "settings.json")));
+            Assert.Single(folders.MigratedFrom);
+
+            // A backup that was reverted after the migration must not come back from the old folder.
+            File.Delete(Path.Combine(folders.Backups, "t1.json"));
+            var again = DataFolders.Initialize(local, DataFolders.LegacyRoots(exeDir, local));
+            Assert.Empty(again.MigratedFrom);
+            Assert.False(File.Exists(Path.Combine(again.Backups, "t1.json")));
+
+            // Files in the new folder are never overwritten by an old folder seen for the first time.
+            var other = Path.Combine(root, "other", DataFolders.LegacyFolderName);
+            Directory.CreateDirectory(Path.Combine(other, "Config"));
+            File.WriteAllText(Path.Combine(other, "Config", "settings.json"), "OTHER");
+            DataFolders.Initialize(local, new[] { other });
+            Assert.Equal("{}", File.ReadAllText(Path.Combine(folders.Config, "settings.json")));
         }
         finally
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Fact]
+    public void LogSanitizerMasksUserNameAndProfilePaths()
+    {
+        var text = LogSanitizer.Sanitize(
+            @"Saved C:\Users\Jan Kowalski\AppData\x.json; other D:\Users\bob\file; DESKTOP-1\jan logged; C:\Users\Public\Desktop kept",
+            @"C:\Users\Jan Kowalski",
+            "jan");
+        Assert.DoesNotContain("Kowalski", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("bob", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\jan ", text, StringComparison.Ordinal);
+        Assert.Contains(@"%USERPROFILE%\AppData\x.json", text, StringComparison.Ordinal);
+        Assert.Contains(@"D:\Users\<user>\file", text, StringComparison.Ordinal);
+        Assert.Contains(@"DESKTOP-1\<user> logged", text, StringComparison.Ordinal);
+        Assert.Contains(@"C:\Users\Public\Desktop", text, StringComparison.Ordinal);
     }
 
     [Fact]

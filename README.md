@@ -40,7 +40,7 @@ The full list of tweaks is in [docs/TWEAKS.md](docs/TWEAKS.md).
 - A System Restore point is created before the first change of each session.
 - No activators, no license changes and no downloads from untrusted sources. Defender is never touched while Tamper Protection is on.
 
-Logs, backups and settings are kept in `MixonTweaksFiles` next to the exe. If that folder can't be written, `%LOCALAPPDATA%\MixonTweaks\MixonTweaksFiles` is used instead.
+Logs, backups and settings are kept in `%LOCALAPPDATA%\MixonTweaks`, so Revert keeps working when the exe is moved or started from the zip. Backups from older builds (`MixonTweaksFiles` next to the exe) are copied in on first start.
 
 ## Build from source
 

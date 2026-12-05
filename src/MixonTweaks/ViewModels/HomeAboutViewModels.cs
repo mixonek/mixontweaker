@@ -34,9 +34,6 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public string DataFolder => Main.Services.Folders.Root;
 
-    public bool IsFallbackFolder => Main.Services.Folders.IsFallback;
-
-    public string FallbackText => $"The folder next to MixonTweaks.exe is not writable ({Main.Services.Folders.FallbackReason}), so logs, backups and settings are kept in {Main.Services.Folders.Root}.";
 
     public IReadOnlyList<HomeTile> Tiles => Main.NavItems
         .Where(p => p is not HomeViewModel and not AboutViewModel)
