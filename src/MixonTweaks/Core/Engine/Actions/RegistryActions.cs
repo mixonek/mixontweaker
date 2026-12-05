@@ -333,7 +333,7 @@ public sealed class RegistryEachSubkeyAction : TweakAction
 
     public override string DescribeRevert() => "Restores the previous value in every sub key (deletes it where it did not exist).";
 
-    private IReadOnlyList<string> Targets(IRegistry registry) => registry.GetSubKeyNames(Hive, BasePath)
+    private List<string> Targets(IRegistry registry) => registry.GetSubKeyNames(Hive, BasePath)
         .Where(k => SubkeyPrefix is null || k.StartsWith(SubkeyPrefix, StringComparison.OrdinalIgnoreCase))
         .ToList();
 

@@ -78,6 +78,8 @@ public sealed partial class HomeViewModel : PageViewModel
 
 public sealed partial class AboutViewModel : PageViewModel
 {
+    private static readonly char[] ListSeparators = { '\r', '\n', ',', ';' };
+
     [ObservableProperty]
     private bool _createRestorePoint;
 
@@ -127,7 +129,7 @@ public sealed partial class AboutViewModel : PageViewModel
         settings.AppxScope = RemoveForAllUsers ? Core.Platform.AppxRemovalScope.AllUsers : Core.Platform.AppxRemovalScope.CurrentUser;
         settings.AutoRestartExplorer = AutoRestartExplorer;
         settings.ExtraProtectedApps = ProtectedAppsText
-            .Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split(ListSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         try

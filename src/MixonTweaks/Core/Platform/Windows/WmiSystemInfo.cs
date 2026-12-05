@@ -21,9 +21,9 @@ public sealed class WmiSystemInfo : ISystemInfoSource
         _log = log;
     }
 
-    public Task<IReadOnlyList<InfoItem>> CollectAsync(CancellationToken token) => Task.Run(() => Collect(token), token);
+    public Task<IReadOnlyList<InfoItem>> CollectAsync(CancellationToken token) => Task.Run<IReadOnlyList<InfoItem>>(() => Collect(token), token);
 
-    private IReadOnlyList<InfoItem> Collect(CancellationToken token)
+    private List<InfoItem> Collect(CancellationToken token)
     {
         var items = new List<InfoItem>();
         void Add(string section, string name, string? value)

@@ -293,7 +293,8 @@ public sealed class NetworkService
         NetworkAdapter? original;
         try
         {
-            original = ParseAdapters("[" + await File.ReadAllTextAsync(file, token).ConfigureAwait(false) + "]").FirstOrDefault();
+            var parsed = ParseAdapters("[" + await File.ReadAllTextAsync(file, token).ConfigureAwait(false) + "]");
+            original = parsed.Count > 0 ? parsed[0] : null;
         }
         catch (IOException ex)
         {

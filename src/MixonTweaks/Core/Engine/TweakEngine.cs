@@ -148,7 +148,7 @@ public sealed class TweakEngine
         return null;
     }
 
-    public TweakContext CreateContext(CancellationToken token, Action<string>? output) => new(_platform, Profile, _log, Options, token, output);
+    public TweakContext CreateContext(CancellationToken token, Action<string>? output = null) => new(_platform, Profile, _log, Options, token, output);
 
     public async Task<TweakStatus> DetectAsync(TweakDefinition tweak, CancellationToken token)
     {
@@ -287,7 +287,7 @@ public sealed class TweakEngine
     /// A sibling that changed something this tweak does not touch is reverted first; a sibling whose
     /// changes are all covered by this tweak hands its original values over instead (see ApplyCoreAsync).
     /// </summary>
-    private async Task RevertReplacedSiblingsAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
+    private async Task RevertReplacedSiblingsAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output = null)
     {
         if (tweak.ExclusiveGroup is null)
         {
@@ -312,7 +312,7 @@ public sealed class TweakEngine
         }
     }
 
-    private async Task<OperationResult> ApplyCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
+    private async Task<OperationResult> ApplyCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output = null)
     {
         token.ThrowIfCancellationRequested();
         _log.Info($"{(Options.DryRun ? "DRY RUN " : string.Empty)}APPLY {tweak.Id} – {tweak.Name}");
@@ -511,7 +511,7 @@ public sealed class TweakEngine
         return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, message, restart) { NotStuck = notStuck };
     }
 
-    private async Task<OperationResult> RevertCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
+    private async Task<OperationResult> RevertCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output = null)
     {
         token.ThrowIfCancellationRequested();
         _log.Info($"{(Options.DryRun ? "DRY RUN " : string.Empty)}REVERT {tweak.Id} – {tweak.Name}");
@@ -643,7 +643,7 @@ public sealed class TweakEngine
         return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, done, context.RestartRequested ? RestartKind.Reboot : tweak.Restart) { NotStuck = notRestored };
     }
 
-    private async Task<OperationResult> ResetCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
+    private async Task<OperationResult> ResetCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output = null)
     {
         token.ThrowIfCancellationRequested();
         _log.Info($"{(Options.DryRun ? "DRY RUN " : string.Empty)}RESET TO WINDOWS DEFAULTS {tweak.Id} – {tweak.Name}");

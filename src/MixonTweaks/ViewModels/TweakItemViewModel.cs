@@ -155,7 +155,7 @@ public sealed partial class TweakItemViewModel : ObservableObject
             list.Add($"{action.KindLabel}: {action.Describe()}{scope}");
         }
 
-        list.Add($"Revert: {Definition.Actions.FirstOrDefault()?.DescribeRevert() ?? "Restores the original state from the backup."}");
+        list.Add($"Revert: {(Definition.Actions.Count > 0 ? Definition.Actions[0].DescribeRevert() : "Restores the original state from the backup.")}");
         list.Add($"Id: {Definition.Id}");
         return list;
     }

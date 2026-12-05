@@ -372,14 +372,14 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         ProgressValue = 0;
         var dispatcher = Application.Current.Dispatcher;
         var scope = new OperationScope(
-            _cts.Token,
             (percent, text) => dispatcher.InvokeAsync(() =>
             {
                 IsIndeterminate = percent is null;
                 ProgressValue = percent ?? 0;
                 ProgressText = text;
             }),
-            line => Services.Log.Info($"  > {line}"));
+            line => Services.Log.Info($"  > {line}"),
+            _cts.Token);
         try
         {
             await work(scope).ConfigureAwait(true);
@@ -1016,7 +1016,7 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
     [RelayCommand]
     private void DismissRestart() => PendingRestart = RestartKind.None;
 
-    private IReadOnlyList<TweakItemViewModel> ItemsIn(TweakCategory category) =>
+    private List<TweakItemViewModel> ItemsIn(TweakCategory category) =>
         _items.Values.Where(i => i.Definition.IsIn(category)).ToList();
 
     private void UpdateAppliedCount() => AppliedCount = AllItems.Count(i => i.IsApplied);

@@ -191,8 +191,9 @@ public sealed class DebloatTweaks : CatalogSection
 
     /// <summary>All package names this catalog may remove (used by tests to check against the protected list).</summary>
     public static IEnumerable<string> AllPackages =>
-        MicrosoftApps.Concat(ThirdPartyApps).Concat(OemApps).Select(a => a.Package)
-            .Concat(new[] { "MicrosoftWindows.Client.WebExperience", "Microsoft.WidgetsPlatformRuntime", "Microsoft.MicrosoftPCManager", "Microsoft.PCManager" });
+        MicrosoftApps.Concat(ThirdPartyApps).Concat(OemApps).Select(a => a.Package).Concat(ExtraPackages);
+
+    private static readonly string[] ExtraPackages = { "MicrosoftWindows.Client.WebExperience", "Microsoft.WidgetsPlatformRuntime", "Microsoft.MicrosoftPCManager", "Microsoft.PCManager" };
 
     protected override void Define()
     {

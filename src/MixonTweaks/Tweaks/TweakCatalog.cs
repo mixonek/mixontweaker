@@ -12,7 +12,7 @@ public static class TweakCatalog
 
     public static IReadOnlyList<TweakDefinition> All => Lazy.Value;
 
-    private static IReadOnlyList<TweakDefinition> Build()
+    private static List<TweakDefinition> Build()
     {
         var sections = new CatalogSection[]
         {

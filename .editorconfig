@@ -1,0 +1,11 @@
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+
+# View models: [RelayCommand] methods must return Task, and members bound from XAML or called through
+# an injected service stay instance members, so these two performance hints do not apply there.
+[src/MixonTweaks/ViewModels/*.cs]
+dotnet_diagnostic.CA1859.severity = suggestion
+dotnet_diagnostic.CA1822.severity = suggestion

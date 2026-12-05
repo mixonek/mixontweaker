@@ -164,7 +164,7 @@ public sealed class BatchRunner
         return summary;
     }
 
-    private async Task<OperationResult> RunOneAsync(TweakDefinition tweak, BatchKind kind, CancellationToken token, Action<string>? output)
+    private async Task<OperationResult> RunOneAsync(TweakDefinition tweak, BatchKind kind, CancellationToken token, Action<string>? output = null)
     {
         try
         {

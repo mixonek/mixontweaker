@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace MixonTweaks.Core.Engine.Actions;
@@ -116,7 +117,7 @@ public sealed class PowerSettingAction : TweakAction
             ["ac"] = values.Ac,
             ["dc"] = values.Dc,
         };
-        return Snapshot($"Power plan {scheme}: {SettingLabel} AC={values.Ac?.ToString() ?? "?"} DC={values.Dc?.ToString() ?? "?"}", data);
+        return Snapshot($"Power plan {scheme}: {SettingLabel} AC={values.Ac?.ToString(CultureInfo.InvariantCulture) ?? "?"} DC={values.Dc?.ToString(CultureInfo.InvariantCulture) ?? "?"}", data);
     }
 
     public override async Task ApplyAsync(TweakContext context)

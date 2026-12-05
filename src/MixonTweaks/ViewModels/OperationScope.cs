@@ -6,7 +6,7 @@ public sealed class OperationScope
     private readonly Action<double?, string> _progress;
     private readonly Action<string> _output;
 
-    public OperationScope(CancellationToken token, Action<double?, string> progress, Action<string> output)
+    public OperationScope(Action<double?, string> progress, Action<string> output, CancellationToken token)
     {
         Token = token;
         _progress = progress;

@@ -310,7 +310,7 @@ public sealed class TweakContext
 {
     private int _restartRequests;
 
-    public TweakContext(PlatformServices platform, SystemProfile system, ILogger log, EngineOptions options, CancellationToken token, Action<string>? output)
+    public TweakContext(PlatformServices platform, SystemProfile system, ILogger log, EngineOptions options, CancellationToken token, Action<string>? output = null)
     {
         Platform = platform;
         System = system;
