@@ -129,22 +129,44 @@ public static class SpecialActions
         Label = "Store search database",
         Description = @"icacls %LOCALAPPDATA%\Packages\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalState\store.db /deny Everyone:F",
         RevertDescription = "Removes the deny entry again with icacls /remove:d.",
-        Detect = async ctx =>
+        Detect = ctx =>
         {
             var file = StoreDb();
             if (!File.Exists(file))
             {
-                return ActionState.Unavailable("Microsoft Store search database not found");
+                return Task.FromResult(ActionState.Unavailable("Microsoft Store search database not found"));
             }
 
-            var result = await ctx.Platform.Commands.RunAsync(CommandSpec.System32("icacls.exe", $"\"{file}\"") with { LogOutput = false }, ctx.Token).ConfigureAwait(false);
-            return ActionState.From(result.StdOut.Contains("(DENY)", StringComparison.OrdinalIgnoreCase) || result.StdOut.Contains("(N)", StringComparison.Ordinal));
+            return Task.FromResult(HasEveryoneDeny(file) is { } denied
+                ? ActionState.From(denied)
+                : ActionState.Unavailable("The permissions of the Store search database could not be read"));
         },
         Capture = ctx => Task.FromResult(("store.db access: original ACL", new JsonObject())),
-        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("icacls.exe", $"\"{StoreDb()}\" /deny *S-1-1-0:F")).ConfigureAwait(false),
+        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("icacls.exe", StoreDb(), "/deny", "*S-1-1-0:F")).ConfigureAwait(false),
         Restore = async (ctx, _) => await RemoveStoreDenyAsync(ctx).ConfigureAwait(false),
         Default = RemoveStoreDenyAsync,
     };
+
+    /// <summary>Reads the file's ACL through .NET (no text parsing): true when Everyone has a deny entry.</summary>
+    private static bool? HasEveryoneDeny(string file)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        try
+        {
+            var everyone = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
+            var rules = new FileInfo(file).GetAccessControl().GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier));
+            return rules.OfType<System.Security.AccessControl.FileSystemAccessRule>()
+                .Any(r => r.AccessControlType == System.Security.AccessControl.AccessControlType.Deny && r.IdentityReference.Equals(everyone));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.AccessControl.PrivilegeNotHeldException)
+        {
+            return null;
+        }
+    }
 
     private static string StoreDb() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -157,7 +179,7 @@ public static class SpecialActions
     {
         if (File.Exists(StoreDb()))
         {
-            await ctx.RunCheckedAsync(CommandSpec.System32("icacls.exe", $"\"{StoreDb()}\" /remove:d *S-1-1-0")).ConfigureAwait(false);
+            await ctx.RunCheckedAsync(CommandSpec.System32("icacls.exe", StoreDb(), "/remove:d", "*S-1-1-0")).ConfigureAwait(false);
         }
     }
 
@@ -267,22 +289,28 @@ public static class SpecialActions
         return result;
     }
 
-    /// <summary>Boot menu policy of the current boot entry (bcdedit element names are not localized).</summary>
+    private const string BcdObjects = @"BCD00000000\Objects";
+    private const string BootManager = "{9dea862c-5cdd-4e70-acc1-f32b344d4795}";
+
+    /// <summary>
+    /// Boot menu policy of the default boot entry. It is read from the BCD store in the registry (element
+    /// 250000C2: 0 = Legacy, 1 = Standard) and written with bcdedit; no localized text is parsed.
+    /// </summary>
     public static TweakAction LegacyBootMenu() => new CustomAction
     {
         Key = "bootmenupolicy",
         Label = "Boot menu policy",
-        Description = "Runs bcdedit /set {current} bootmenupolicy legacy (F8 opens Advanced Boot Options again)",
-        RevertDescription = "Runs bcdedit /set {current} bootmenupolicy with the previous value (Standard by default).",
-        Detect = async ctx =>
+        Description = "Runs bcdedit /set {default} bootmenupolicy legacy (F8 opens Advanced Boot Options again)",
+        RevertDescription = "Runs bcdedit /set {default} bootmenupolicy with the previous value (Standard by default).",
+        Detect = ctx =>
         {
-            var policy = await ReadBootMenuPolicyAsync(ctx).ConfigureAwait(false);
-            return policy is null ? ActionState.Unavailable("The boot configuration could not be read") : ActionState.From(policy.Equals("Legacy", StringComparison.OrdinalIgnoreCase));
+            var policy = ReadBootMenuPolicy(ctx.Registry);
+            return Task.FromResult(policy is null ? ActionState.Unavailable("The boot configuration could not be read") : ActionState.From(policy == "Legacy"));
         },
-        Capture = async ctx =>
+        Capture = ctx =>
         {
-            var policy = await ReadBootMenuPolicyAsync(ctx).ConfigureAwait(false) ?? "Standard";
-            return ($"bootmenupolicy = {policy}", new JsonObject { ["policy"] = policy });
+            var policy = ReadBootMenuPolicy(ctx.Registry) ?? "Standard";
+            return Task.FromResult(($"bootmenupolicy = {policy}", new JsonObject { ["policy"] = policy }));
         },
         Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set", "{default}", "bootmenupolicy", "legacy")).ConfigureAwait(false),
         Restore = async (ctx, data) =>
@@ -294,16 +322,31 @@ public static class SpecialActions
         Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set", "{default}", "bootmenupolicy", "standard")).ConfigureAwait(false),
     };
 
-    private static async Task<string?> ReadBootMenuPolicyAsync(TweakContext ctx)
+    /// <summary>"Legacy" or "Standard", or null when the BCD store cannot be read.</summary>
+    public static string? ReadBootMenuPolicy(IRegistry registry)
     {
-        var result = await ctx.Platform.Commands.RunAsync(CommandSpec.System32("bcdedit.exe", "/enum {current}") with { LogOutput = false }, ctx.Token).ConfigureAwait(false);
-        if (result.ExitCode != 0)
+        try
+        {
+            var defaultEntry = registry.GetValue(RegHive.LocalMachine, $@"{BcdObjects}\{BootManager}\Elements\23000003", "Element")?.Text;
+            if (string.IsNullOrWhiteSpace(defaultEntry) || !Guid.TryParse(defaultEntry, out _))
+            {
+                return null;
+            }
+
+            var element = registry.GetValue(RegHive.LocalMachine, $@"{BcdObjects}\{defaultEntry}\Elements\250000C2", "Element");
+            if (element is null)
+            {
+                return "Standard";
+            }
+
+            var bytes = element.Bytes ?? Array.Empty<byte>();
+            var number = element.Kind == RegKind.Binary ? (bytes.Length > 0 ? bytes[0] : 1) : element.Number;
+            return number == 0 ? "Legacy" : "Standard";
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             return null;
         }
-
-        var line = result.StdOut.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("bootmenupolicy", StringComparison.OrdinalIgnoreCase));
-        return line is null ? "Standard" : line["bootmenupolicy".Length..].Trim();
     }
 
     /// <summary>Restarts a service after its configuration changed (follow-up step).</summary>

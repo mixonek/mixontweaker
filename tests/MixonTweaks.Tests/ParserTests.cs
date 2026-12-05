@@ -220,4 +220,29 @@ public sealed class ParserTests
         Assert.Equal((@"C:\Program Files\OneDrive\OneDriveSetup.exe", "/uninstall"), SpecialActions.SplitCommandLine("\"C:\\Program Files\\OneDrive\\OneDriveSetup.exe\" /uninstall"));
         Assert.Equal((@"C:\Users\a\AppData\Local\Microsoft\OneDrive\23.1\OneDriveSetup.exe", "/uninstall  /peruser"), SpecialActions.SplitCommandLine(@"C:\Users\a\AppData\Local\Microsoft\OneDrive\23.1\OneDriveSetup.exe /uninstall  /peruser"));
     }
+
+    [Fact]
+    public void BootMenuPolicyIsReadFromTheBcdStoreWithoutParsingText()
+    {
+        var registry = new InMemoryRegistry();
+        Assert.Null(SpecialActions.ReadBootMenuPolicy(registry));
+
+        const string entry = "{11111111-2222-3333-4444-555555555555}";
+        registry.SetValue(RegHive.LocalMachine, @"BCD00000000\Objects\{9dea862c-5cdd-4e70-acc1-f32b344d4795}\Elements\23000003", "Element", RegValue.Sz(entry));
+        Assert.Equal("Standard", SpecialActions.ReadBootMenuPolicy(registry));
+
+        var key = $@"BCD00000000\Objects\{entry}\Elements\250000C2";
+        registry.SetValue(RegHive.LocalMachine, key, "Element", RegValue.Binary(new byte[8]));
+        Assert.Equal("Legacy", SpecialActions.ReadBootMenuPolicy(registry));
+        registry.SetValue(RegHive.LocalMachine, key, "Element", RegValue.Binary(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.Equal("Standard", SpecialActions.ReadBootMenuPolicy(registry));
+    }
+
+    [Fact]
+    public void ArgumentsAreSplitLikeTheWindowsCommandLine()
+    {
+        Assert.Equal(new[] { "/uninstall", "/peruser" }, SpecialActions.SplitArguments("/uninstall  /peruser"));
+        Assert.Equal(new[] { "/a", "C:\\Program Files\\x", "" }, SpecialActions.SplitArguments("/a \"C:\\Program Files\\x\" \"\""));
+        Assert.Empty(SpecialActions.SplitArguments("   "));
+    }
 }
