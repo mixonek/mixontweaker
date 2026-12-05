@@ -20,6 +20,7 @@ public static class TweakCatalog
             new ServiceTweaks(),
             new DebloatTweaks(),
             new PerformanceTweaks(),
+            new LatencyTweaks(),
             new LaptopTweaks(),
             new NetworkTweaks(),
             new InterfaceTweaks(),

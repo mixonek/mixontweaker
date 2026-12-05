@@ -3,6 +3,7 @@ using MixonTweaks.Core.Engine;
 using MixonTweaks.Core.Engine.Actions;
 using MixonTweaks.Core.Platform;
 using MixonTweaks.Core.Platform.Windows;
+using MixonTweaks.Core.Services;
 
 namespace MixonTweaks.Tweaks;
 
@@ -39,6 +40,42 @@ public static class SpecialActions
         },
         Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate", "on")).ConfigureAwait(false),
     };
+
+    /// <summary>
+    /// One entry of the DirectX global settings list (Settings > System > Display > Graphics). The value holds
+    /// several "key=value;" entries; only this entry is changed and the others are kept as they are.
+    /// </summary>
+    public static TweakAction DirectXGlobal(string entry, string value, string label) => new CustomAction
+    {
+        Key = $"dxglobal-{entry}",
+        Label = label,
+        Description = $@"Sets {entry}={value} in HKCU\{DirectXSettings.KeyPath}\{DirectXSettings.GlobalValue} (other entries are kept)",
+        RevertDescription = $"Puts the previous {entry} entry back, or removes it when there was none. Other entries are kept.",
+        Detect = ctx => Task.FromResult(ActionState.From(DirectXSettings.Get(ReadDirectXGlobal(ctx), entry) == value)),
+        Capture = ctx =>
+        {
+            var current = DirectXSettings.Get(ReadDirectXGlobal(ctx), entry);
+            return Task.FromResult(($"{entry}: {current ?? "(not set)"}", new JsonObject { ["value"] = current }));
+        },
+        Apply = ctx =>
+        {
+            DirectXSettings.Write(ctx.Registry, DirectXSettings.GlobalValue, entry, value);
+            return Task.CompletedTask;
+        },
+        Restore = (ctx, data) =>
+        {
+            DirectXSettings.Write(ctx.Registry, DirectXSettings.GlobalValue, entry, data["value"]?.GetValue<string>());
+            return Task.CompletedTask;
+        },
+        Default = ctx =>
+        {
+            DirectXSettings.Write(ctx.Registry, DirectXSettings.GlobalValue, entry, null);
+            return Task.CompletedTask;
+        },
+    };
+
+    private static string? ReadDirectXGlobal(TweakContext ctx) =>
+        ctx.Registry.GetValue(RegHive.CurrentUser, DirectXSettings.KeyPath, DirectXSettings.GlobalValue)?.Text;
 
     /// <summary>Reserved storage through the DISM PowerShell module (state is an enum, independent of the display language).</summary>
     public static TweakAction ReservedStorage() => new CustomAction

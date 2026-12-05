@@ -43,9 +43,12 @@ public sealed class AppServices
         Startup = new StartupService(registry, log);
         SystemInfo = new WmiSystemInfo(registry, Profile, log);
         Reports = new SystemReports(commands, log, folders.Exports);
+        GpuPreferences = new GpuPreferenceService(registry, log);
     }
 
     public DataFolders Folders { get; }
+
+    public GpuPreferenceService GpuPreferences { get; }
 
     public FileLogger Log { get; }
 

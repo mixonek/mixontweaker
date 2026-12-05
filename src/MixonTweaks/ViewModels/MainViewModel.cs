@@ -91,7 +91,7 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         _items = new Dictionary<string, TweakItemViewModel>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in services.Engine.Catalog)
         {
-            var item = new TweakItemViewModel(definition, this, services.Engine.AvailabilityProblem(definition));
+            var item = new TweakItemViewModel(definition, this, services.Engine.SystemProblem(definition) ?? (services.Backups.Has(definition.Id) ? null : services.Engine.DeviceProblem(definition)));
             item.PropertyChanged += OnItemPropertyChanged;
             _items[definition.Id] = item;
             foreach (var signature in definition.Actions.Select(a => a.Signature).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -115,6 +115,10 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
             Category(TweakCategory.Services),
             Category(TweakCategory.Debloat),
             Category(TweakCategory.Performance),
+            new TweakPageViewModel(this, TweakCategory.Latency, ItemsIn(TweakCategory.Latency), Filter, "Tweaks")
+            {
+                Operations = services.GpuPreferences.Operations(PickGameExe, services.Profile.IsHybridGraphics).Select(o => new OperationItemViewModel(o, this)).ToList(),
+            },
         };
         pages.Add(new TweakPageViewModel(this, TweakCategory.Laptop, ItemsIn(TweakCategory.Laptop), Filter, "Tweaks")
         {
@@ -860,6 +864,21 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
     {
         SearchText = string.Empty;
         SelectedNavItem = page;
+    }
+
+    /// <summary>Asks the user for a game's exe. Safe to call from any thread.</summary>
+    private static string? PickGameExe()
+    {
+        return Application.Current.Dispatcher.Invoke(() =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose the game's .exe file",
+                Filter = "Programs (*.exe)|*.exe",
+                CheckFileExists = true,
+            };
+            return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+        });
     }
 
     public void OpenPath(string path)
