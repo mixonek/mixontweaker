@@ -5,9 +5,8 @@ artifacts/
 publish/
 TestResults/
 
-# Packages made by build.bat
+# Release folder made by build.bat (MixonTweaks.zip in the root is committed on purpose)
 /MixonTweaks/
-/MixonTweaks.zip
 
 # Data the app writes (normally under %LOCALAPPDATA%\MixonTweaks; never commit it)
 MixonTweaksFiles/
