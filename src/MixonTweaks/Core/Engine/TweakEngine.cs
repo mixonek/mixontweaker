@@ -86,7 +86,10 @@ public sealed class TweakEngine
     public TweakDefinition? Find(string id) => _byId.TryGetValue(id, out var t) ? t : null;
 
     /// <summary>Returns why a tweak cannot be used on this system, or null when it can.</summary>
-    public string? AvailabilityProblem(TweakDefinition tweak)
+    public string? AvailabilityProblem(TweakDefinition tweak) => SystemProblem(tweak) ?? DeviceProblem(tweak);
+
+    /// <summary>Why the tweak cannot work on this Windows build or edition at all.</summary>
+    public string? SystemProblem(TweakDefinition tweak)
     {
         if (Profile.Build < tweak.MinBuild)
         {
@@ -96,26 +99,6 @@ public sealed class TweakEngine
         if (Profile.Build > tweak.MaxBuild)
         {
             return tweak.MaxBuild < 22000 ? "Only for Windows 10" : $"Only for Windows builds up to {tweak.MaxBuild}";
-        }
-
-        if (tweak.Device == DeviceScope.LaptopOnly && !Profile.IsLaptop)
-        {
-            return "Laptops only (this PC is a desktop)";
-        }
-
-        if (tweak.Device == DeviceScope.DesktopOnly && Profile.IsLaptop)
-        {
-            return "Desktops only (not safe or not useful on laptops)";
-        }
-
-        if (tweak.NotOnModernStandby && Profile.IsModernStandby)
-        {
-            return "Not on Modern Standby devices: Windows hides the classic High and Ultimate Performance plans there. Use Settings > System > Power > Power mode instead.";
-        }
-
-        if (tweak.ModernStandbyOnly && !Profile.IsModernStandby)
-        {
-            return "Only for devices that sleep with Modern Standby (S0); this PC already uses classic sleep";
         }
 
         if (tweak.Edition == EditionRequirement.NotHome && Profile.IsHome)
@@ -136,16 +119,66 @@ public sealed class TweakEngine
         return null;
     }
 
+    /// <summary>
+    /// Why the tweak is not offered on this kind of device (laptop, desktop, Modern Standby). It works
+    /// technically, so a tweak applied before this rule existed is still detected and can be reverted.
+    /// </summary>
+    public string? DeviceProblem(TweakDefinition tweak)
+    {
+        if (tweak.Device == DeviceScope.LaptopOnly && !Profile.IsLaptop)
+        {
+            return "Laptops only (this PC is a desktop)";
+        }
+
+        if (tweak.Device == DeviceScope.DesktopOnly && Profile.IsLaptop)
+        {
+            return "Desktops only (not safe or not useful on laptops)";
+        }
+
+        if (tweak.NotOnModernStandby && Profile.IsModernStandby)
+        {
+            return "Not on Modern Standby devices: Windows hides the classic High and Ultimate Performance plans there. Use Settings > System > Power > Power mode instead.";
+        }
+
+        if (tweak.ModernStandbyOnly && !Profile.IsModernStandby)
+        {
+            return "Only for devices that sleep with Modern Standby (S0); this PC already uses classic sleep";
+        }
+
+        return null;
+    }
+
     public TweakContext CreateContext(CancellationToken token, Action<string>? output) => new(_platform, Profile, _log, Options, token, output);
 
     public async Task<TweakStatus> DetectAsync(TweakDefinition tweak, CancellationToken token)
     {
-        var problem = AvailabilityProblem(tweak);
+        var problem = SystemProblem(tweak);
         if (problem is not null)
         {
             return new TweakStatus(TweakStatusKind.NotAvailable, problem);
         }
 
+        // A tweak that is not offered on this device is still detected when MixonTweaks applied it
+        // earlier (for example a power plan applied on a laptop by an older build), so it can be reverted.
+        var deviceProblem = DeviceProblem(tweak);
+        if (deviceProblem is not null && !_backups.Has(tweak.Id))
+        {
+            return new TweakStatus(TweakStatusKind.NotAvailable, deviceProblem);
+        }
+
+        var status = await DetectStateAsync(tweak, token).ConfigureAwait(false);
+        if (deviceProblem is null)
+        {
+            return status;
+        }
+
+        return status.Kind is TweakStatusKind.Applied or TweakStatusKind.Partial
+            ? status with { Detail = $"Not recommended on this PC: {deviceProblem}. Turn it off to restore your previous setting." }
+            : new TweakStatus(TweakStatusKind.NotAvailable, deviceProblem);
+    }
+
+    private async Task<TweakStatus> DetectStateAsync(TweakDefinition tweak, CancellationToken token)
+    {
         var context = CreateContext(token, null);
         var applied = 0;
         var notApplied = 0;
