@@ -118,7 +118,7 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         };
         pages.Add(new TweakPageViewModel(this, TweakCategory.Laptop, ItemsIn(TweakCategory.Laptop), Filter, "Tweaks")
         {
-            IsVisible = services.Profile.HasBattery,
+            IsVisible = services.Profile.IsLaptop,
             Operations = services.Reports.PowerReports(services.Profile.HasBattery).Select(o => new OperationItemViewModel(o, this)).ToList(),
         });
         pages.Add(new NetworkViewModel(this, ItemsIn(TweakCategory.Network), Filter));

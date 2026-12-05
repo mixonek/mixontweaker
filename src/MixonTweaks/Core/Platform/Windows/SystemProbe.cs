@@ -20,7 +20,105 @@ public static class SystemProbe
             ?? registry.GetValue(RegHive.LocalMachine, CurrentVersionKey, "ReleaseId")?.Text
             ?? string.Empty;
         var edition = registry.GetValue(RegHive.LocalMachine, CurrentVersionKey, "EditionID")?.Text ?? "Unknown";
-        return new SystemProfile(build, ubr, display, edition, HasBattery(log));
+        var chassis = ChassisTypes(log);
+        return new SystemProfile(build, ubr, display, edition, HasBattery(log))
+        {
+            PortableChassis = chassis.Count == 0 ? null : chassis.Any(IsPortableChassis),
+            IsTwoInOne = chassis.Any(c => c is 30 or 31 or 32),
+            IsModernStandby = IsModernStandby(log),
+            Gpus = Gpus(log),
+        };
+    }
+
+    /// <summary>SMBIOS chassis types that are portable: portable, laptop, notebook, hand held, sub notebook, tablet, convertible, detachable.</summary>
+    public static bool IsPortableChassis(int type) => type is 8 or 9 or 10 or 11 or 14 or 30 or 31 or 32;
+
+    private static List<int> ChassisTypes(ILogger log)
+    {
+        var list = new List<int>();
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("root\\CIMV2", "SELECT ChassisTypes FROM Win32_SystemEnclosure");
+            using var results = searcher.Get();
+            foreach (var item in results)
+            {
+                using (item)
+                {
+                    if (item["ChassisTypes"] is ushort[] types)
+                    {
+                        list.AddRange(types.Select(t => (int)t));
+                    }
+                }
+            }
+        }
+        catch (ManagementException ex)
+        {
+            log.Warn($"Chassis detection through WMI failed: {ex.Message}");
+        }
+
+        return list;
+    }
+
+    private static List<string> Gpus(ILogger log)
+    {
+        var list = new List<string>();
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("root\\CIMV2", "SELECT Name FROM Win32_VideoController");
+            using var results = searcher.Get();
+            foreach (var item in results)
+            {
+                using (item)
+                {
+                    var name = (item["Name"] as string)?.Trim();
+                    if (!string.IsNullOrEmpty(name) && SystemProfile.GpuVendor(name) is not null)
+                    {
+                        list.Add(name);
+                    }
+                }
+            }
+        }
+        catch (ManagementException ex)
+        {
+            log.Warn($"Graphics adapter detection through WMI failed: {ex.Message}");
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Asks the power manager for the system power capabilities (CallNtPowerInformation, SystemPowerCapabilities).
+    /// AoAc ("always on, always connected") is set on Modern Standby devices.
+    /// </summary>
+    public static bool IsModernStandby(ILogger log)
+    {
+        const int systemPowerCapabilities = 4;
+        const int size = 76;
+        const int aoAcOffset = 20;
+        var buffer = new byte[size];
+        try
+        {
+            var status = NativeMethods.CallNtPowerInformation(systemPowerCapabilities, IntPtr.Zero, 0, buffer, size);
+            if (status != 0)
+            {
+                log.Warn($"Power capabilities could not be read (status 0x{status:X8}).");
+                return false;
+            }
+
+            return buffer[aoAcOffset] != 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            log.Warn($"Power capabilities could not be read: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static class NativeMethods
+    {
+        [System.Runtime.InteropServices.DllImport("powrprof.dll", SetLastError = false)]
+        [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+        public static extern uint CallNtPowerInformation(int informationLevel, IntPtr inputBuffer, int inputBufferLength, [System.Runtime.InteropServices.Out] byte[] outputBuffer, int outputBufferLength);
     }
 
     public static bool HasBattery(ILogger log)

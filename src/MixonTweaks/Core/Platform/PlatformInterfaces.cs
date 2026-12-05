@@ -240,7 +240,37 @@ public sealed record SystemProfile(int Build, int Ubr, string DisplayVersion, st
         EditionId.Contains("Enterprise", StringComparison.OrdinalIgnoreCase) ||
         EditionId.Contains("Education", StringComparison.OrdinalIgnoreCase);
 
-    public string Describe() => $"{WindowsName} {DisplayVersion} (build {Build}.{Ubr}, {EditionId}){(HasBattery ? ", battery detected" : string.Empty)}";
+    /// <summary>True when the SMBIOS chassis type is portable (laptop, notebook, tablet, convertible); null when unknown.</summary>
+    public bool? PortableChassis { get; init; }
+
+    /// <summary>Laptop, tablet or 2-in-1: by chassis type, or by battery when the chassis type is unknown.</summary>
+    public bool IsLaptop => PortableChassis ?? HasBattery;
+
+    /// <summary>Convertible, detachable or tablet chassis (touch keyboard and pen matter).</summary>
+    public bool IsTwoInOne { get; init; }
+
+    /// <summary>The device sleeps with Modern Standby (S0 low power idle) instead of classic S3 sleep.</summary>
+    public bool IsModernStandby { get; init; }
+
+    /// <summary>Names of the display adapters (virtual and basic adapters excluded).</summary>
+    public IReadOnlyList<string> Gpus { get; init; } = Array.Empty<string>();
+
+    /// <summary>More than one GPU vendor (for example Intel or AMD integrated graphics plus an NVIDIA or AMD GPU).</summary>
+    public bool IsHybridGraphics => Gpus.Select(GpuVendor).Where(v => v is not null).Distinct().Count() > 1
+        || Gpus.Count(g => GpuVendor(g) is not null) > 1;
+
+    public static string? GpuVendor(string name) =>
+        name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "NVIDIA"
+        : name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ? "AMD"
+        : name.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? "Intel"
+        : name.Contains("Qualcomm", StringComparison.OrdinalIgnoreCase) || name.Contains("Adreno", StringComparison.OrdinalIgnoreCase) ? "Qualcomm"
+        : null;
+
+    public string DeviceText => (IsLaptop ? (IsTwoInOne ? "2-in-1 / tablet" : "Laptop") : "Desktop")
+        + (IsModernStandby ? ", Modern Standby (S0)" : string.Empty)
+        + (IsHybridGraphics ? ", hybrid graphics" : string.Empty);
+
+    public string Describe() => $"{WindowsName} {DisplayVersion} (build {Build}.{Ubr}, {EditionId}), {DeviceText}{(HasBattery ? ", battery detected" : string.Empty)}{(Gpus.Count > 0 ? $", GPU: {string.Join(" + ", Gpus)}" : string.Empty)}";
 }
 
 /// <summary>All platform services used by tweaks.</summary>

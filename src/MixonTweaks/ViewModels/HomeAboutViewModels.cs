@@ -26,7 +26,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public string BuildText => $"Build {Main.Services.Profile.Build}.{Main.Services.Profile.Ubr} · {Main.Services.Profile.EditionId}";
 
-    public string DeviceText => Main.Services.Profile.HasBattery ? "Laptop / tablet (battery detected)" : "Desktop (no battery detected)";
+    public string DeviceText => Main.Services.Profile.DeviceText + (Main.Services.Profile.Gpus.Count > 0 ? $" · {string.Join(" + ", Main.Services.Profile.Gpus)}" : string.Empty);
 
     public int TotalTweaks => Main.AllItems.Count;
 
