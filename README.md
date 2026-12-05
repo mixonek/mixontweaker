@@ -5,7 +5,10 @@ Every change is backed up first and can be reverted.
 
 ## Download
 
-Open the **Releases** page and download `MixonTweaks.zip` (about 60 MB). Nothing else has to be installed.
+### [⬇ Download MixonTweaks.zip](https://github.com/mixonek/mixontweaker/releases/latest/download/MixonTweaks.zip)
+
+The link always gives the newest build (about 60 MB, built from `main` by GitHub Actions). Nothing else has to be installed.
+The green **Code > Download ZIP** button gives only the source code, without the exe.
 
 1. Extract the zip.
 2. Run `MixonTweaks.exe` and choose **Yes** in the administrator prompt.
