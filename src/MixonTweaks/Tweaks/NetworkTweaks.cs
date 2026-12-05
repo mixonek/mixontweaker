@@ -29,7 +29,7 @@ public sealed class NetworkTweaks : CatalogSection
         T("net.teredo-off", "Teredo tunneling",
                 "Turns off the Teredo IPv6-over-IPv4 tunnel by policy and with netsh. Some Xbox party chat and peer-to-peer features use Teredo.")
             .LmSz(@"SOFTWARE\Policies\Microsoft\Windows\TCPIP\v6Transition", "Teredo_State", "Disabled")
-            .Action(SpecialActions.Netsh("teredo", "interface teredo set state disabled", "interface teredo set state default"))
+            .Action(SpecialActions.Netsh("teredo", ["interface", "teredo", "set", "state", "disabled"], ["interface", "teredo", "set", "state", "default"]))
             .Medium();
 
         Group("Latency");

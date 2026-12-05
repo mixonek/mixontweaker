@@ -28,7 +28,7 @@ public sealed class WingetService
     public const int InstallerAlreadyInstalled = unchecked((int)0x8A15010D);
     public const int BlockedByPolicy = unchecked((int)0x8A15010F);
 
-    private const string Common = "--source winget --accept-source-agreements --disable-interactivity";
+    private static readonly string[] Common = ["--source", "winget", "--accept-source-agreements", "--disable-interactivity"];
 
     private readonly ICommandRunner _commands;
     private readonly ILogger _log;
@@ -48,7 +48,7 @@ public sealed class WingetService
 
     public async Task<bool> IsAvailableAsync(CancellationToken token)
     {
-        var result = await _commands.RunAsync(Spec("--version", null), token).ConfigureAwait(false);
+        var result = await _commands.RunAsync(Spec(["--version"], null), token).ConfigureAwait(false);
         return result.ExitCode == 0 && result.StdOut.TrimStart().StartsWith('v');
     }
 
@@ -58,7 +58,7 @@ public sealed class WingetService
         var file = Path.Combine(Path.GetTempPath(), $"mixontweaks-winget-{Guid.NewGuid():N}.json");
         try
         {
-            var result = await _commands.RunAsync(Spec($"export -o \"{file}\" {Common}", null) with { LogOutput = false, Timeout = TimeSpan.FromMinutes(5) }, token).ConfigureAwait(false);
+            var result = await _commands.RunAsync(Spec(["export", "-o", file, .. Common], null) with { LogOutput = false, Timeout = TimeSpan.FromMinutes(5) }, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (!File.Exists(file))
             {
@@ -123,9 +123,9 @@ public sealed class WingetService
     {
         var args = operation switch
         {
-            WingetOperation.Install => $"install --id {Quote(id)} --exact --silent --accept-package-agreements {Common}",
-            WingetOperation.Upgrade => $"upgrade --id {Quote(id)} --exact --silent --accept-package-agreements {Common}",
-            _ => $"uninstall --id {Quote(id)} --exact --silent {Common}",
+            WingetOperation.Install => (string[])["install", "--id", Quote(id), "--exact", "--silent", "--accept-package-agreements", .. Common],
+            WingetOperation.Upgrade => ["upgrade", "--id", Quote(id), "--exact", "--silent", "--accept-package-agreements", .. Common],
+            _ => ["uninstall", "--id", Quote(id), "--exact", "--silent", .. Common],
         };
         var result = await _commands.RunAsync(Spec(args, output) with { Timeout = TimeSpan.FromMinutes(30) }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
@@ -134,7 +134,7 @@ public sealed class WingetService
 
     public async Task<ToolResult> UpgradeAllAsync(Action<string>? output, CancellationToken token)
     {
-        var result = await _commands.RunAsync(Spec($"upgrade --all --silent --accept-package-agreements {Common}", output) with { Timeout = TimeSpan.FromHours(2) }, token).ConfigureAwait(false);
+        var result = await _commands.RunAsync(Spec(["upgrade", "--all", "--silent", "--accept-package-agreements", .. Common], output) with { Timeout = TimeSpan.FromHours(2) }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         return result.ExitCode switch
         {
@@ -179,7 +179,7 @@ public sealed class WingetService
 
     private static string Quote(string id)
     {
-        if (id.Any(c => char.IsWhiteSpace(c) || c == '"'))
+        if (string.IsNullOrWhiteSpace(id) || id.StartsWith('-') || !id.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or '+'))
         {
             throw new ArgumentException($"Invalid winget id: {id}", nameof(id));
         }
@@ -187,6 +187,6 @@ public sealed class WingetService
         return id;
     }
 
-    private static CommandSpec Spec(string args, Action<string>? output) =>
-        new(WingetPath(), args) { OnOutput = output, OutputEncoding = new UTF8Encoding(false), DisplayName = $"winget {args}".ToString(CultureInfo.InvariantCulture) };
+    private static CommandSpec Spec(string[] args, Action<string>? output) =>
+        new(WingetPath(), args) { OnOutput = output, OutputEncoding = new UTF8Encoding(false), DisplayName = $"winget {CommandSpec.JoinForDisplay(args)}" };
 }

@@ -242,7 +242,7 @@ public sealed class ServiceTests : IDisposable
         var dism = ops.Single(o => o.Id == "repair.dism-check");
         var result = await dism.Run(_ => { }, CancellationToken.None);
         Assert.True(result.Success);
-        Assert.Contains(commands.Calls, c => c.Arguments.Contains("/CheckHealth", StringComparison.Ordinal));
+        Assert.Contains(commands.Calls, c => c.Arguments.Contains("/CheckHealth"));
     }
 
     [Fact]

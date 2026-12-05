@@ -15,7 +15,7 @@ public sealed partial class PowercfgPowerManager : IPowerManager
 
     public async Task<IReadOnlyList<PowerScheme>> ListSchemesAsync(CancellationToken token)
     {
-        var result = await RunAsync("/list", token).ConfigureAwait(false);
+        var result = await RunAsync(token, "/list").ConfigureAwait(false);
         return ParseSchemes(result.StdOut);
     }
 
@@ -36,26 +36,26 @@ public sealed partial class PowercfgPowerManager : IPowerManager
 
     public async Task<Guid?> GetActiveSchemeAsync(CancellationToken token)
     {
-        var result = await RunAsync("/getactivescheme", token).ConfigureAwait(false);
+        var result = await RunAsync(token, "/getactivescheme").ConfigureAwait(false);
         var match = GuidRegex().Match(result.StdOut);
         return match.Success && Guid.TryParse(match.Value, out var id) ? id : null;
     }
 
     public async Task SetActiveSchemeAsync(Guid scheme, CancellationToken token) =>
-        await RunCheckedAsync($"/setactive {scheme}", token).ConfigureAwait(false);
+        await RunCheckedAsync(token, "/setactive", G(scheme)).ConfigureAwait(false);
 
     public async Task DuplicateSchemeAsync(Guid source, Guid newId, string name, CancellationToken token)
     {
-        await RunCheckedAsync($"-duplicatescheme {source} {newId}", token).ConfigureAwait(false);
-        await RunCheckedAsync($"/changename {newId} \"{name.Replace("\"", string.Empty, StringComparison.Ordinal)}\"", token).ConfigureAwait(false);
+        await RunCheckedAsync(token, "-duplicatescheme", G(source), G(newId)).ConfigureAwait(false);
+        await RunCheckedAsync(token, "/changename", G(newId), name.Replace("\"", string.Empty, StringComparison.Ordinal)).ConfigureAwait(false);
     }
 
     public async Task DeleteSchemeAsync(Guid scheme, CancellationToken token) =>
-        await RunCheckedAsync($"/delete {scheme}", token).ConfigureAwait(false);
+        await RunCheckedAsync(token, "/delete", G(scheme)).ConfigureAwait(false);
 
     public async Task<PowerValues> GetValueAsync(Guid scheme, Guid subgroup, Guid setting, CancellationToken token)
     {
-        var result = await RunAsync($"/query {scheme} {subgroup} {setting}", token).ConfigureAwait(false);
+        var result = await RunAsync(token, "/query", G(scheme), G(subgroup), G(setting)).ConfigureAwait(false);
         return result.ExitCode != 0 ? new PowerValues(null, null) : ParseQuery(result.StdOut);
     }
 
@@ -69,17 +69,19 @@ public sealed partial class PowercfgPowerManager : IPowerManager
     }
 
     public async Task SetValueAsync(Guid scheme, Guid subgroup, Guid setting, bool ac, uint value, CancellationToken token) =>
-        await RunCheckedAsync($"/{(ac ? "setacvalueindex" : "setdcvalueindex")} {scheme} {subgroup} {setting} {value.ToString(CultureInfo.InvariantCulture)}", token).ConfigureAwait(false);
+        await RunCheckedAsync(token, ac ? "/setacvalueindex" : "/setdcvalueindex", G(scheme), G(subgroup), G(setting), value.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
 
-    private Task<CommandResult> RunAsync(string args, CancellationToken token) =>
-        _commands.RunAsync(CommandSpec.System32("powercfg.exe", args) with { LogOutput = false }, token);
+    private static string G(Guid id) => id.ToString("D", CultureInfo.InvariantCulture);
 
-    private async Task RunCheckedAsync(string args, CancellationToken token)
+    private Task<CommandResult> RunAsync(CancellationToken token, params string[] args) =>
+        _commands.RunAsync(CommandSpec.System32("powercfg.exe", args) with { LogOutput = false, Timeout = TimeSpan.FromMinutes(1) }, token);
+
+    private async Task RunCheckedAsync(CancellationToken token, params string[] args)
     {
-        var result = await RunAsync(args, token).ConfigureAwait(false);
+        var result = await RunAsync(token, args).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
-            throw new InvalidOperationException($"powercfg {args} failed: {result.Combined.Trim()}");
+            throw new InvalidOperationException($"powercfg {CommandSpec.JoinForDisplay(args)} failed with exit code {result.ExitCode}: {result.Combined.Trim()}");
         }
     }
 

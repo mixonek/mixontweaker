@@ -63,15 +63,15 @@ public sealed class SystemReports
         var list = new List<MaintenanceOperation>();
         if (hasBattery)
         {
-            list.Add(Report("report.battery", "Battery report", "Battery capacity history, wear (design vs. full charge capacity), usage and estimated battery life.", "/batteryreport /output", "battery-report", TimeSpan.FromMinutes(2), ""));
-            list.Add(Report("report.sleepstudy", "Sleep study", "Power drain during Modern Standby sessions over the last 3 days, with the components that used the most energy. Only works on Modern Standby devices.", "/sleepstudy /output", "sleep-study", TimeSpan.FromMinutes(2), ""));
+            list.Add(Report("report.battery", "Battery report", "Battery capacity history, wear (design vs. full charge capacity), usage and estimated battery life.", ["/batteryreport", "/output"], "battery-report", TimeSpan.FromMinutes(2), ""));
+            list.Add(Report("report.sleepstudy", "Sleep study", "Power drain during Modern Standby sessions over the last 3 days, with the components that used the most energy. Only works on Modern Standby devices.", ["/sleepstudy", "/output"], "sleep-study", TimeSpan.FromMinutes(2), ""));
         }
 
-        list.Add(Report("report.energy", "Energy efficiency report", "Observes the system for 60 seconds and lists power problems (devices that prevent sleep, timer resolution, USB suspend...). Keep the PC idle while it runs.", "/energy /duration 60 /output", "energy-report", TimeSpan.FromMinutes(5), ""));
+        list.Add(Report("report.energy", "Energy efficiency report", "Observes the system for 60 seconds and lists power problems (devices that prevent sleep, timer resolution, USB suspend...). Keep the PC idle while it runs.", ["/energy", "/duration", "60", "/output"], "energy-report", TimeSpan.FromMinutes(5), ""));
         return list;
     }
 
-    private MaintenanceOperation Report(string id, string name, string description, string args, string prefix, TimeSpan timeout, string glyph) => new()
+    private MaintenanceOperation Report(string id, string name, string description, string[] args, string prefix, TimeSpan timeout, string glyph) => new()
     {
         Id = id,
         Group = "Reports",
@@ -83,7 +83,7 @@ public sealed class SystemReports
         {
             Directory.CreateDirectory(_exports);
             var file = Path.Combine(_exports, $"{prefix}_{DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)}.html");
-            var result = await _commands.RunAsync(CommandSpec.System32("powercfg.exe", $"{args} \"{file}\"") with { OnOutput = output, Timeout = timeout }, token).ConfigureAwait(false);
+            var result = await _commands.RunAsync(CommandSpec.System32("powercfg.exe", [.. args, file]) with { OnOutput = output, Timeout = timeout }, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
 
             // powercfg /energy returns a non-zero code when it finds problems but still writes the report.

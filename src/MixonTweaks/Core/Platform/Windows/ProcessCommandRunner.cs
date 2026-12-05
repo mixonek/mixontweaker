@@ -30,7 +30,7 @@ public sealed partial class ProcessCommandRunner : ICommandRunner
     {
         token.ThrowIfCancellationRequested();
         var encoding = spec.OutputEncoding ?? OemEncoding();
-        var start = new ProcessStartInfo(spec.FileName, spec.Arguments)
+        var start = new ProcessStartInfo(spec.FileName)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -41,6 +41,11 @@ public sealed partial class ProcessCommandRunner : ICommandRunner
             StandardErrorEncoding = encoding,
             WorkingDirectory = Environment.SystemDirectory,
         };
+
+        foreach (var argument in spec.Arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
 
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
@@ -65,7 +70,7 @@ public sealed partial class ProcessCommandRunner : ICommandRunner
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        using var timeout = spec.Timeout is { } t ? new CancellationTokenSource(t) : new CancellationTokenSource();
+        using var timeout = new CancellationTokenSource(spec.EffectiveTimeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
         var cancelled = false;
         var timedOut = false;

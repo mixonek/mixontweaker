@@ -119,6 +119,12 @@ public sealed class WindowsAppxManager : IAppxManager
 
     public async Task<bool> TryInstallFromStoreAsync(string storeProductId, CancellationToken token)
     {
+        if (string.IsNullOrEmpty(storeProductId) || !storeProductId.All(char.IsAsciiLetterOrDigit))
+        {
+            _log.Warn($"Invalid Microsoft Store product id: {storeProductId}");
+            return false;
+        }
+
         var winget = WingetLocator.Find();
         if (winget is null)
         {
@@ -126,7 +132,7 @@ public sealed class WindowsAppxManager : IAppxManager
             return false;
         }
 
-        var spec = new CommandSpec(winget, $"install --id {storeProductId} --source msstore --exact --accept-package-agreements --accept-source-agreements --silent --disable-interactivity")
+        var spec = CommandSpec.Create(winget, "install", "--id", storeProductId, "--source", "msstore", "--exact", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity") with
         {
             OutputEncoding = new System.Text.UTF8Encoding(false),
             Timeout = TimeSpan.FromMinutes(15),

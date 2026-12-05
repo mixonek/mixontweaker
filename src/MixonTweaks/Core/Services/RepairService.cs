@@ -80,7 +80,7 @@ public sealed class RepairService
             Id = "repair.store-reset", Group = "Windows Update & Store", Name = "Reset Microsoft Store cache",
             Description = "Runs wsreset, which clears the Store cache. The Store window opens when it is done.",
             Duration = "under a minute", Glyph = "\uE719",
-            Run = (output, token) => Simple(CommandSpec.System32("WSReset.exe", string.Empty) with { OnOutput = output, Timeout = TimeSpan.FromMinutes(5) }, "Store cache reset", token),
+            Run = (output, token) => Simple(CommandSpec.System32("WSReset.exe") with { OnOutput = output, Timeout = TimeSpan.FromMinutes(5) }, "Store cache reset", token),
         },
         new MaintenanceOperation
         {
@@ -146,13 +146,13 @@ public sealed class RepairService
             Description = "Restores the default Windows Firewall rules and settings. Rules added by programs and by you are deleted; programs ask for access again.",
             Duration = "a few seconds", Glyph = "\uE785",
             Confirmation = "All custom firewall rules will be deleted and the default rules restored. Continue?",
-            Run = (output, token) => Simple(CommandSpec.System32("netsh.exe", "advfirewall reset") with { OnOutput = output }, "Firewall reset to defaults", token),
+            Run = (output, token) => Simple(CommandSpec.System32("netsh.exe", "advfirewall", "reset") with { OnOutput = output, Timeout = TimeSpan.FromMinutes(5) }, "Firewall reset to defaults", token),
         },
     };
 
     private async Task<ToolResult> Dism(string action, Action<string> output, CancellationToken token)
     {
-        var result = await _commands.RunAsync(CommandSpec.System32("Dism.exe", $"/Online /Cleanup-Image {action}") with { OnOutput = output, Timeout = TimeSpan.FromHours(2) }, token).ConfigureAwait(false);
+        var result = await _commands.RunAsync(CommandSpec.System32("Dism.exe", "/Online", "/Cleanup-Image", action) with { OnOutput = output, Timeout = TimeSpan.FromHours(2) }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var text = result.Combined;
         if (result.ExitCode != 0)
@@ -215,7 +215,7 @@ public sealed class RepairService
     private async Task<ToolResult> Chkdsk(Action<string> output, CancellationToken token)
     {
         var drive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\');
-        var result = await _commands.RunAsync(CommandSpec.System32("chkdsk.exe", $"{drive} /scan") with { OnOutput = output, Timeout = TimeSpan.FromHours(2) }, token).ConfigureAwait(false);
+        var result = await _commands.RunAsync(CommandSpec.System32("chkdsk.exe", drive, "/scan") with { OnOutput = output, Timeout = TimeSpan.FromHours(2) }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         return result.ExitCode switch
         {
@@ -310,7 +310,7 @@ public sealed class RepairService
             "Add-AppxPackage -RegisterByFamilyName -MainPackage 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe' -ErrorAction Stop; 'App Installer re-registered.'",
             "re-register App Installer") with { OnOutput = output }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        var reset = await _commands.RunAsync(new CommandSpec(WingetService.WingetPath(), "source reset --force --disable-interactivity") { OnOutput = output, OutputEncoding = new UTF8Encoding(false), Timeout = TimeSpan.FromMinutes(5) }, token).ConfigureAwait(false);
+        var reset = await _commands.RunAsync(new CommandSpec(WingetService.WingetPath(), ["source", "reset", "--force", "--disable-interactivity"]) { OnOutput = output, OutputEncoding = new UTF8Encoding(false), Timeout = TimeSpan.FromMinutes(5) }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (register.ExitCode != 0 && reset.ExitCode != 0)
         {
@@ -330,7 +330,7 @@ public sealed class RepairService
             return ToolResult.Fail("Microsoft Defender is not installed.");
         }
 
-        return await Simple(new CommandSpec(exe, "-SignatureUpdate") { OnOutput = output, Timeout = TimeSpan.FromMinutes(15) }, "Defender signatures updated", token).ConfigureAwait(false);
+        return await Simple(new CommandSpec(exe, ["-SignatureUpdate"]) { OnOutput = output, Timeout = TimeSpan.FromMinutes(15) }, "Defender signatures updated", token).ConfigureAwait(false);
     }
 
     private async Task<ToolResult> ReRegisterShell(Action<string> output, CancellationToken token)
@@ -399,7 +399,7 @@ public sealed class RepairService
             await _services.StartAsync("w32time", token).ConfigureAwait(false);
         }
 
-        return await Simple(CommandSpec.System32("w32tm.exe", "/resync /force") with { OnOutput = output, Timeout = TimeSpan.FromMinutes(2) }, "Time synchronized", token).ConfigureAwait(false);
+        return await Simple(CommandSpec.System32("w32tm.exe", "/resync", "/force") with { OnOutput = output, Timeout = TimeSpan.FromMinutes(2) }, "Time synchronized", token).ConfigureAwait(false);
     }
 
     private async Task<ToolResult> PerfCounters(Action<string> output, CancellationToken token)
@@ -450,7 +450,7 @@ public sealed class ShellControl
     public async Task<bool> RestartExplorerAsync(CancellationToken token, Action? whileStopped = null)
     {
         _log.Info("Restarting Explorer.");
-        await _commands.RunAsync(CommandSpec.System32("taskkill.exe", "/f /im explorer.exe"), token).ConfigureAwait(false);
+        await _commands.RunAsync(CommandSpec.System32("taskkill.exe", "/f", "/im", "explorer.exe"), token).ConfigureAwait(false);
         await WaitUntilAsync(() => !IsExplorerRunning(), TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
         whileStopped?.Invoke();
         if (await WaitUntilAsync(IsExplorerRunning, TimeSpan.FromSeconds(10), token).ConfigureAwait(false))
@@ -472,7 +472,7 @@ public sealed class ShellControl
     }
 
     public Task RebootAsync(CancellationToken token) =>
-        _commands.RunAsync(CommandSpec.System32("shutdown.exe", "/r /t 5 /c \"MixonTweaks: restarting to finish applying changes.\""), token);
+        _commands.RunAsync(CommandSpec.System32("shutdown.exe", "/r", "/t", "5", "/c", "MixonTweaks: restarting to finish applying changes."), token);
 
     public Task SignOutAsync(CancellationToken token) =>
         _commands.RunAsync(CommandSpec.System32("shutdown.exe", "/l"), token);

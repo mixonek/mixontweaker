@@ -118,7 +118,7 @@ public sealed class CleanupService
                 {
                     var root = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
                     var before = _freeSpace(root);
-                    var spec = CommandSpec.System32("Dism.exe", "/Online /Cleanup-Image /StartComponentCleanup") with { OnOutput = output, Timeout = TimeSpan.FromHours(1) };
+                    var spec = CommandSpec.System32("Dism.exe", "/Online", "/Cleanup-Image", "/StartComponentCleanup") with { OnOutput = output, Timeout = TimeSpan.FromHours(1) };
                     var result = await _commands.RunAsync(spec, token).ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
                     var freed = Math.Max(0, _freeSpace(root) - before);

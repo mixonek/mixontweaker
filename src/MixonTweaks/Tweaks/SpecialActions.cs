@@ -29,15 +29,15 @@ public static class SpecialActions
             var on = value is not null && value.Number != 0;
             return Task.FromResult(($"Hibernation: {(on ? "on" : "off")}", new JsonObject { ["on"] = on }));
         },
-        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate off")).ConfigureAwait(false),
+        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate", "off")).ConfigureAwait(false),
         Restore = async (ctx, data) =>
         {
             if (data["on"]?.GetValue<bool>() == true)
             {
-                await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate on")).ConfigureAwait(false);
+                await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate", "on")).ConfigureAwait(false);
             }
         },
-        Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate on")).ConfigureAwait(false),
+        Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("powercfg.exe", "/hibernate", "on")).ConfigureAwait(false),
     };
 
     /// <summary>Reserved storage through the DISM PowerShell module (state is an enum, independent of the display language).</summary>
@@ -183,14 +183,15 @@ public static class SpecialActions
                 var uninstall = ctx.Registry.GetValue(RegHive.CurrentUser, uninstallKey, "UninstallString")?.Text
                     ?? ctx.Registry.GetValue(RegHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe", "UninstallString")?.Text
                     ?? throw new InvalidOperationException("The OneDrive uninstaller was not found.");
-                await ctx.Platform.Commands.RunAsync(CommandSpec.System32("taskkill.exe", "/f /im OneDrive.exe"), ctx.Token).ConfigureAwait(false);
+                await ctx.Platform.Commands.RunAsync(CommandSpec.System32("taskkill.exe", "/f", "/im", "OneDrive.exe"), ctx.Token).ConfigureAwait(false);
                 var (exe, args) = SplitCommandLine(Environment.ExpandEnvironmentVariables(uninstall));
-                if (!args.Contains("/uninstall", StringComparison.OrdinalIgnoreCase))
+                var arguments = SplitArguments(args);
+                if (!arguments.Contains("/uninstall", StringComparer.OrdinalIgnoreCase))
                 {
-                    args += " /uninstall";
+                    arguments.Add("/uninstall");
                 }
 
-                await ctx.RunCheckedAsync(new CommandSpec(exe, args.Trim()) { Timeout = TimeSpan.FromMinutes(10) }).ConfigureAwait(false);
+                await ctx.RunCheckedAsync(new CommandSpec(exe, arguments) { Timeout = TimeSpan.FromMinutes(10) }).ConfigureAwait(false);
             },
             Restore = (ctx, _) => ReinstallOneDriveAsync(ctx),
             Default = ReinstallOneDriveAsync,
@@ -200,7 +201,7 @@ public static class SpecialActions
     private static async Task ReinstallOneDriveAsync(TweakContext ctx)
     {
         var winget = WingetLocator.Find() ?? throw new InvalidOperationException("winget is not available, so OneDrive cannot be reinstalled automatically.");
-        await ctx.RunCheckedAsync(new CommandSpec(winget, "install --id Microsoft.OneDrive --exact --source winget --accept-package-agreements --accept-source-agreements --silent --disable-interactivity")
+        await ctx.RunCheckedAsync(CommandSpec.Create(winget, "install", "--id", "Microsoft.OneDrive", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent", "--disable-interactivity") with
         {
             OutputEncoding = new System.Text.UTF8Encoding(false),
             Timeout = TimeSpan.FromMinutes(15),
@@ -228,6 +229,44 @@ public static class SpecialActions
         return space < 0 ? (text, string.Empty) : (text[..space], text[(space + 1)..].Trim());
     }
 
+    /// <summary>Splits an argument string at spaces outside double quotes; quotes are removed.</summary>
+    public static List<string> SplitArguments(string arguments)
+    {
+        var result = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var quoted = false;
+        var started = false;
+        foreach (var c in arguments)
+        {
+            if (c == '"')
+            {
+                quoted = !quoted;
+                started = true;
+            }
+            else if (char.IsWhiteSpace(c) && !quoted)
+            {
+                if (started)
+                {
+                    result.Add(current.ToString());
+                    current.Clear();
+                    started = false;
+                }
+            }
+            else
+            {
+                current.Append(c);
+                started = true;
+            }
+        }
+
+        if (started)
+        {
+            result.Add(current.ToString());
+        }
+
+        return result;
+    }
+
     /// <summary>Boot menu policy of the current boot entry (bcdedit element names are not localized).</summary>
     public static TweakAction LegacyBootMenu() => new CustomAction
     {
@@ -245,14 +284,14 @@ public static class SpecialActions
             var policy = await ReadBootMenuPolicyAsync(ctx).ConfigureAwait(false) ?? "Standard";
             return ($"bootmenupolicy = {policy}", new JsonObject { ["policy"] = policy });
         },
-        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set {current} bootmenupolicy legacy")).ConfigureAwait(false),
+        Apply = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set", "{default}", "bootmenupolicy", "legacy")).ConfigureAwait(false),
         Restore = async (ctx, data) =>
         {
             var policy = data["policy"]?.GetValue<string>();
             var value = string.Equals(policy, "Legacy", StringComparison.OrdinalIgnoreCase) ? "legacy" : "standard";
-            await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", $"/set {{current}} bootmenupolicy {value}")).ConfigureAwait(false);
+            await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set", "{default}", "bootmenupolicy", value)).ConfigureAwait(false);
         },
-        Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set {current} bootmenupolicy standard")).ConfigureAwait(false),
+        Default = async ctx => await ctx.RunCheckedAsync(CommandSpec.System32("bcdedit.exe", "/set", "{default}", "bootmenupolicy", "standard")).ConfigureAwait(false),
     };
 
     private static async Task<string?> ReadBootMenuPolicyAsync(TweakContext ctx)
@@ -277,7 +316,7 @@ public static class SpecialActions
     };
 
     /// <summary>netsh follow-up step (e.g. Teredo state) with its counterpart for revert.</summary>
-    public static TweakAction Netsh(string key, string apply, string revert) => new CommandAction(
+    public static TweakAction Netsh(string key, string[] apply, string[] revert) => new CommandAction(
         key,
         CommandSpec.System32("netsh.exe", apply),
         CommandSpec.System32("netsh.exe", revert))

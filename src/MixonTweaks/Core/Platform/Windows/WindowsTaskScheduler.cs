@@ -70,22 +70,32 @@ public sealed class WindowsTaskScheduler : ITaskSchedulerService
 
     private void RunSchtasks(string taskPath, bool enabled)
     {
-        var start = new ProcessStartInfo(
-            Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
-            $"/Change /TN \"{taskPath}\" {(enabled ? "/ENABLE" : "/DISABLE")}")
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        start.ArgumentList.Add("/Change");
+        start.ArgumentList.Add("/TN");
+        start.ArgumentList.Add(taskPath);
+        start.ArgumentList.Add(enabled ? "/ENABLE" : "/DISABLE");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("schtasks.exe could not be started.");
-        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-        process.WaitForExit(30000);
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(30000))
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"schtasks.exe did not finish changing {taskPath} within 30 seconds.");
+        }
+
+        process.WaitForExit();
+        var output = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
         _log.Info($"EXIT {process.ExitCode}: schtasks /Change /TN \"{taskPath}\" {(enabled ? "/ENABLE" : "/DISABLE")}");
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"schtasks.exe could not change {taskPath}: {output.Trim()}");
+            throw new InvalidOperationException($"schtasks.exe could not change {taskPath} (exit code {process.ExitCode}): {output.Trim()}");
         }
     }
 

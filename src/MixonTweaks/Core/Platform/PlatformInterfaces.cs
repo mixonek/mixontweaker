@@ -51,15 +51,38 @@ public sealed record CommandResult(int ExitCode, string StdOut, string StdErr, b
     public string Combined => string.IsNullOrWhiteSpace(StdErr) ? StdOut : $"{StdOut}{Environment.NewLine}{StdErr}";
 }
 
-/// <summary>Describes a process to run.</summary>
-public sealed record CommandSpec(string FileName, string Arguments)
+/// <summary>
+/// Describes a process to run. Arguments are a list (passed with ProcessStartInfo.ArgumentList), so
+/// values are never concatenated into a command line and cannot inject extra arguments.
+/// </summary>
+public sealed record CommandSpec
 {
+    public CommandSpec(string fileName, IEnumerable<string> arguments)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentNullException.ThrowIfNull(arguments);
+        FileName = fileName;
+        Arguments = arguments.ToArray();
+        foreach (var argument in Arguments)
+        {
+            if (argument is null || argument.Contains('\0', StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Command arguments must not be null or contain NUL characters.", nameof(arguments));
+            }
+        }
+    }
+
+    public string FileName { get; }
+
+    public IReadOnlyList<string> Arguments { get; }
+
     /// <summary>Encoding of the process output. Null means the console OEM code page.</summary>
     public Encoding? OutputEncoding { get; init; }
 
     /// <summary>Receives every output line while the process runs (live output panels).</summary>
     public Action<string>? OnOutput { get; init; }
 
+    /// <summary>Maximum run time. Null uses <see cref="DefaultTimeout"/>.</summary>
     public TimeSpan? Timeout { get; init; }
 
     /// <summary>Text shown in the log instead of the raw command line (e.g. for long PowerShell scripts).</summary>
@@ -68,18 +91,29 @@ public sealed record CommandSpec(string FileName, string Arguments)
     /// <summary>When false the output is not copied into the log (still returned).</summary>
     public bool LogOutput { get; init; } = true;
 
-    public string Describe() => DisplayName ?? $"{Path.GetFileName(FileName)} {Arguments}".Trim();
+    /// <summary>Timeout used when a command does not set one, so a hung tool can never block the program forever.</summary>
+    public static TimeSpan DefaultTimeout { get; } = TimeSpan.FromMinutes(10);
+
+    public TimeSpan EffectiveTimeout => Timeout ?? DefaultTimeout;
+
+    public string Describe() => DisplayName ?? $"{Path.GetFileName(FileName)} {JoinForDisplay(Arguments)}".Trim();
+
+    /// <summary>Joins arguments for display only (quotes arguments that contain spaces).</summary>
+    public static string JoinForDisplay(IEnumerable<string> arguments) =>
+        string.Join(' ', arguments.Select(a => a.Length == 0 || a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a));
+
+    public static CommandSpec Create(string fileName, params string[] arguments) => new(fileName, arguments);
 
     /// <summary>Path of Windows PowerShell 5.1.</summary>
     public static string PowerShellPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
 
-    /// <summary>Builds a PowerShell invocation of <paramref name="script"/> with UTF-8 output.</summary>
+    /// <summary>Builds a PowerShell invocation of <paramref name="script"/> (Base64 encoded, UTF-8 output).</summary>
     public static CommandSpec PowerShell(string script, string displayName)
     {
         var full = "$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;" + script;
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(full));
-        return new CommandSpec(PowerShellPath, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+        return new CommandSpec(PowerShellPath, new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded })
         {
             OutputEncoding = new UTF8Encoding(false),
             DisplayName = $"PowerShell: {displayName}",
@@ -87,7 +121,7 @@ public sealed record CommandSpec(string FileName, string Arguments)
     }
 
     /// <summary>Builds a call to a program in System32.</summary>
-    public static CommandSpec System32(string exe, string arguments) =>
+    public static CommandSpec System32(string exe, params string[] arguments) =>
         new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), exe), arguments);
 
     /// <summary>Quotes a value for use inside a single-quoted PowerShell string.</summary>

@@ -76,19 +76,19 @@ public sealed class WindowsFeatureManager : IOptionalFeatureManager
 
     public async Task<int> SetFeatureAsync(string name, bool enable, Action<string>? output, CancellationToken token)
     {
-        var args = enable
-            ? $"/Online /Enable-Feature /FeatureName:{name} /All /NoRestart"
-            : $"/Online /Disable-Feature /FeatureName:{name} /NoRestart";
-        var result = await _commands.RunAsync(CommandSpec.System32("dism.exe", args) with { OnOutput = output }, token).ConfigureAwait(false);
+        string[] args = enable
+            ? ["/Online", "/Enable-Feature", $"/FeatureName:{name}", "/All", "/NoRestart"]
+            : ["/Online", "/Disable-Feature", $"/FeatureName:{name}", "/NoRestart"];
+        var result = await _commands.RunAsync(CommandSpec.System32("dism.exe", args) with { OnOutput = output, Timeout = TimeSpan.FromHours(1) }, token).ConfigureAwait(false);
         return result.ExitCode;
     }
 
     public async Task<int> SetCapabilityAsync(string name, bool install, Action<string>? output, CancellationToken token)
     {
-        var args = install
-            ? $"/Online /Add-Capability /CapabilityName:{name} /NoRestart"
-            : $"/Online /Remove-Capability /CapabilityName:{name} /NoRestart";
-        var result = await _commands.RunAsync(CommandSpec.System32("dism.exe", args) with { OnOutput = output }, token).ConfigureAwait(false);
+        string[] args = install
+            ? ["/Online", "/Add-Capability", $"/CapabilityName:{name}", "/NoRestart"]
+            : ["/Online", "/Remove-Capability", $"/CapabilityName:{name}", "/NoRestart"];
+        var result = await _commands.RunAsync(CommandSpec.System32("dism.exe", args) with { OnOutput = output, Timeout = TimeSpan.FromHours(1) }, token).ConfigureAwait(false);
         return result.ExitCode;
     }
 

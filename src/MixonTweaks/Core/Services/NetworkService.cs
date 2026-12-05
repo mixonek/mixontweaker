@@ -275,7 +275,7 @@ public sealed class NetworkService
             return ToolResult.Fail($"DHCP could not be enabled: {RepairService.LastMeaningfulLine(result.Combined)}");
         }
 
-        await _commands.RunAsync(CommandSpec.System32("ipconfig.exe", $"/renew \"{adapter.Name}\"") with { Timeout = TimeSpan.FromMinutes(2) }, token).ConfigureAwait(false);
+        await _commands.RunAsync(CommandSpec.System32("ipconfig.exe", "/renew", adapter.Name) with { Timeout = TimeSpan.FromMinutes(2) }, token).ConfigureAwait(false);
         return ToolResult.Ok($"{adapter.Name} gets its address automatically (DHCP).");
     }
 
@@ -334,8 +334,8 @@ public sealed class NetworkService
     {
         Op("net.flush-dns", "Flush DNS cache", "Clears cached name lookups (ipconfig /flushdns). Fixes sites that moved to a new address.", "", CommandSpec.System32("ipconfig.exe", "/flushdns"), false),
         Op("net.release-renew", "Release and renew IP address", "Gets a new address from the router on all DHCP adapters. The connection drops for a few seconds.", "", null, false),
-        Op("net.winsock-reset", "Reset Winsock", "Resets the Winsock catalog (netsh winsock reset). Fixes broken connections caused by old VPN or security software. Restart required.", "", CommandSpec.System32("netsh.exe", "winsock reset"), true),
-        Op("net.ip-reset", "Reset TCP/IP stack", "Resets TCP/IP settings to defaults (netsh int ip reset). Static IP settings are lost. Restart required.", "", CommandSpec.System32("netsh.exe", "int ip reset"), true),
+        Op("net.winsock-reset", "Reset Winsock", "Resets the Winsock catalog (netsh winsock reset). Fixes broken connections caused by old VPN or security software. Restart required.", "", CommandSpec.System32("netsh.exe", "winsock", "reset"), true),
+        Op("net.ip-reset", "Reset TCP/IP stack", "Resets TCP/IP settings to defaults (netsh int ip reset). Static IP settings are lost. Restart required.", "", CommandSpec.System32("netsh.exe", "int", "ip", "reset"), true),
         new MaintenanceOperation
         {
             Id = "net.hosts-reset", Group = "Network", Name = "Restore default hosts file", Glyph = "",
