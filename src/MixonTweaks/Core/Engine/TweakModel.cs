@@ -235,6 +235,15 @@ public sealed class TweakDefinition
                 text += ", desktops";
             }
 
+            if (NotOnModernStandby)
+            {
+                text += ", not on Modern Standby";
+            }
+            else if (ModernStandbyOnly)
+            {
+                text += ", Modern Standby only";
+            }
+
             return text;
         }
     }
