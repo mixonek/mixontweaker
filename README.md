@@ -5,10 +5,10 @@ Every change is backed up first and can be reverted.
 
 ## Download
 
-### [⬇ Download MixonTweaks.zip](https://github.com/mixonek/mixontweaker/releases/latest/download/MixonTweaks.zip)
+### [⬇ Download MixonTweaks.zip](https://github.com/mixonek/mixontweaker/raw/main/MixonTweaks.zip)
 
-The link always gives the newest build (about 60 MB, built from `main` by GitHub Actions). Nothing else has to be installed.
-The green **Code > Download ZIP** button gives only the source code, without the exe.
+`MixonTweaks.zip` in this repository is the newest build (about 60 MB). Nothing else has to be installed.
+The green **Code > Download ZIP** button gives the source code together with this zip.
 
 1. Extract the zip.
 2. Run `MixonTweaks.exe` and choose **Yes** in the administrator prompt.
@@ -57,7 +57,7 @@ build.bat
 
 The script restores, builds (warnings are errors), runs the tests and publishes `MixonTweaks.exe`. It then creates `MixonTweaks.zip` in the repository folder.
 
-Every push to `main` is also built by GitHub Actions. The zip is published as the `latest` release.
+Every push to `main` is also built and tested by GitHub Actions. After changing the code, run `build.bat` and commit the new `MixonTweaks.zip`.
 
 | Folder | Contents |
 |--------|----------|
@@ -65,6 +65,7 @@ Every push to `main` is also built by GitHub Actions. The zip is published as th
 | `tests/MixonTweaks.Tests` | xUnit tests |
 | `docs` | Tweak reference, compatibility, security notes, changelog and the engineering audit |
 | `release-files` | README and LICENSE shipped inside the zip |
+| `MixonTweaks.zip` | The newest build: MixonTweaks.exe, README.txt and LICENSE.txt |
 
 ## License
 
