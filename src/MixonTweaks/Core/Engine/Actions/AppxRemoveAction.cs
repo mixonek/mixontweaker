@@ -36,6 +36,16 @@ public sealed partial class AppxRemoveAction : TweakAction
 
     public override string KindLabel => "App";
 
+    /// <summary>Same state when the same package families are installed (versions may change after a reinstall).</summary>
+    public override bool SameState(ActionSnapshot expected, ActionSnapshot actual) =>
+        InstalledFamilies(expected).SetEquals(InstalledFamilies(actual));
+
+    private static HashSet<string> InstalledFamilies(ActionSnapshot snapshot) =>
+        (snapshot.Data["installed"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Select(o => o["family"]?.GetValue<string>())
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     public override string Describe() =>
         $"Removes app package {(MatchContains ? $"*{PackageName}*" : PackageName)} (current user or all users per Settings), removes its provisioned copy and blocks re-provisioning";
 

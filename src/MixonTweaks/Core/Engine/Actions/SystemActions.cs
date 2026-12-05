@@ -34,6 +34,8 @@ public sealed class ServiceStartAction : TweakAction
         _ => mode.ToString(),
     };
 
+    protected override IReadOnlyList<string>? StateKeys { get; } = new[] { "startMode" };
+
     public override Task<ActionState> DetectAsync(TweakContext context)
     {
         var services = context.Platform.Services;

@@ -39,7 +39,14 @@ public enum OperationOutcome
     Cancelled,
 }
 
-public sealed record OperationResult(string TweakId, string TweakName, OperationOutcome Outcome, string Message, RestartKind Restart);
+public sealed record OperationResult(string TweakId, string TweakName, OperationOutcome Outcome, string Message, RestartKind Restart)
+{
+    /// <summary>Settings that were changed but read back different (overridden by policy, a driver or OEM software).</summary>
+    public IReadOnlyList<string> NotStuck { get; init; } = Array.Empty<string>();
+
+    /// <summary>Planned changes of a dry run.</summary>
+    public IReadOnlyList<string> Planned { get; init; } = Array.Empty<string>();
+}
 
 /// <summary>
 /// Applies, reverts and detects tweaks. Captures the original state before any change, rolls back on
@@ -70,6 +77,9 @@ public sealed class TweakEngine
     public EngineOptions Options { get; }
 
     public BackupStore Backups => _backups;
+
+    /// <summary>The PC's state before MixonTweaks changed anything.</summary>
+    public OriginalStateStore Original => _backups.Original;
 
     public IReadOnlyList<TweakDefinition> Catalog => _catalog;
 
@@ -213,6 +223,23 @@ public sealed class TweakEngine
     }
 
     /// <summary>
+    /// Sets every action of the tweak that is currently applied to its documented Windows default
+    /// (not to the saved original). Used by "Reset to Windows defaults" only, never by Revert.
+    /// </summary>
+    public async Task<OperationResult> ResetToDefaultsAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output = null)
+    {
+        await _writeLock.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            return await ResetCoreAsync(tweak, token, output).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    /// <summary>
     /// Options of an exclusive group are alternatives (e.g. "Launch Explorer to This PC" / "to Downloads").
     /// A sibling that changed something this tweak does not touch is reverted first; a sibling whose
     /// changes are all covered by this tweak hands its original values over instead (see ApplyCoreAsync).
@@ -245,7 +272,7 @@ public sealed class TweakEngine
     private async Task<OperationResult> ApplyCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
     {
         token.ThrowIfCancellationRequested();
-        _log.Info($"APPLY {tweak.Id} – {tweak.Name}");
+        _log.Info($"{(Options.DryRun ? "DRY RUN " : string.Empty)}APPLY {tweak.Id} – {tweak.Name}");
         var context = CreateContext(token, output);
         var existing = _backups.Get(tweak.Id);
         var siblings = tweak.ExclusiveGroup is null
@@ -257,6 +284,7 @@ public sealed class TweakEngine
 
         var toApply = new List<TweakAction>();
         var snapshots = new List<ActionSnapshot>();
+        var planned = new List<string>();
         try
         {
             foreach (var action in tweak.Actions.Where(a => a.AppliesTo(Profile)))
@@ -275,12 +303,19 @@ public sealed class TweakEngine
                     continue;
                 }
 
+                // The original is the state before the first change: the tweak's own backup, the backup of an
+                // alternative in the same exclusive group, the backup of another tweak that changed the same
+                // setting, or (when nobody changed it yet) the current state.
                 var snapshot = existing?.Find(action.Signature)
                     ?? siblings.Select(s => s.Find(action.Signature)).FirstOrDefault(s => s is not null)
                     ?? _backups.FindOriginal(action.Signature, tweak.Id)?.Snapshot
                     ?? await action.CaptureAsync(context).ConfigureAwait(false);
                 snapshots.Add(snapshot);
                 toApply.Add(action);
+                if (state.Kind != ActionStateKind.Applied)
+                {
+                    planned.Add($"{action.Describe()}   (now: {snapshot.Summary})");
+                }
             }
         }
         catch (OperationCanceledException)
@@ -300,7 +335,18 @@ public sealed class TweakEngine
             return Result(tweak, OperationOutcome.Skipped, "Nothing to change on this system.");
         }
 
-        // Write the backup before changing anything. Keep originals from an earlier backup.
+        if (Options.DryRun)
+        {
+            foreach (var line in planned)
+            {
+                _log.Info($"  WOULD APPLY: {line}");
+            }
+
+            var text = planned.Count == 0 ? "Dry run: already applied, nothing would change." : $"Dry run: {planned.Count} change(s) would be made.";
+            return Result(tweak, OperationOutcome.Skipped, text) with { Planned = planned };
+        }
+
+        // Write the backup and the original state before changing anything. Keep originals from an earlier backup.
         var merged = existing?.Actions.ToList() ?? new List<ActionSnapshot>();
         foreach (var snapshot in snapshots.Where(s => merged.All(m => !string.Equals(m.Signature, s.Signature, StringComparison.OrdinalIgnoreCase))))
         {
@@ -309,6 +355,13 @@ public sealed class TweakEngine
 
         try
         {
+            foreach (var snapshot in snapshots)
+            {
+                Original.TryAdd(snapshot, "before-change", Profile.Build);
+                Original.MarkTouched(snapshot.Signature);
+            }
+
+            Original.Save();
             var backup = new TweakBackup
             {
                 TweakId = tweak.Id,
@@ -365,12 +418,26 @@ public sealed class TweakEngine
             }
         }
 
-        foreach (var action in toApply)
+        // Verify: read every change back. Group Policy, OEM software or a driver can override a setting.
+        var notStuck = new List<string>();
+        var verifyContext = CreateContext(CancellationToken.None, null);
+        foreach (var (action, _) in done)
         {
             try
             {
-                var after = await action.CaptureAsync(CreateContext(CancellationToken.None, null)).ConfigureAwait(false);
+                var after = await action.CaptureAsync(verifyContext).ConfigureAwait(false);
                 _log.Info($"  AFTER: {after.Summary}");
+                if (!action.CountsForStatus)
+                {
+                    continue;
+                }
+
+                var state = await action.DetectAsync(verifyContext).ConfigureAwait(false);
+                if (state.Kind is ActionStateKind.NotApplied)
+                {
+                    notStuck.Add(action.Describe());
+                    _log.Warn($"  DID NOT STICK: {action.Describe()} – read back: {after.Summary}");
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -392,17 +459,25 @@ public sealed class TweakEngine
 
         var restart = context.RestartRequested && tweak.Restart != RestartKind.Reboot ? RestartKind.Reboot : tweak.Restart;
         var message = warnings.Count == 0 ? "Applied." : $"Applied with {warnings.Count} warning(s): {string.Join("; ", warnings)}";
+        if (notStuck.Count > 0)
+        {
+            message += $" {notStuck.Count} setting(s) did not stick (something else, such as a policy, a driver or OEM software, sets them back).";
+        }
+
         _log.Info($"DONE {tweak.Id}: {message}");
-        return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, message, restart);
+        return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, message, restart) { NotStuck = notStuck };
     }
 
     private async Task<OperationResult> RevertCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
     {
         token.ThrowIfCancellationRequested();
-        _log.Info($"REVERT {tweak.Id} – {tweak.Name}");
+        _log.Info($"{(Options.DryRun ? "DRY RUN " : string.Empty)}REVERT {tweak.Id} – {tweak.Name}");
         var context = CreateContext(token, output);
         var backup = _backups.Get(tweak.Id);
         var errors = new List<string>();
+        var notes = new List<string>();
+        var planned = new List<string>();
+        var notRestored = new List<string>();
         var changed = 0;
         var actions = tweak.Actions.Where(a => a.AppliesTo(Profile)).Reverse().ToList();
         foreach (var action in actions)
@@ -411,16 +486,37 @@ public sealed class TweakEngine
             {
                 token.ThrowIfCancellationRequested();
                 var state = await action.DetectAsync(context).ConfigureAwait(false);
-                var snapshot = backup?.Find(action.Signature);
                 if (state.Kind is ActionStateKind.NotAvailable)
                 {
                     continue;
                 }
 
-                if (snapshot is null && state.Kind != ActionStateKind.Applied)
+                // Revert always goes back to a recorded value: the backup made right before this tweak
+                // changed the setting, or the original state recorded before MixonTweaks changed anything.
+                // It never writes a guessed "Windows default".
+                var snapshot = backup?.Find(action.Signature);
+                if (snapshot is null)
                 {
-                    // Nothing was changed by this action (and it is not applied now): leave it alone.
-                    continue;
+                    if (state.Kind != ActionStateKind.Applied)
+                    {
+                        continue;
+                    }
+
+                    snapshot = Original.Find(action.Signature);
+                    if (snapshot is null)
+                    {
+                        notes.Add($"{action.Describe()}: no record of the value before this change");
+                        _log.Info($"  NO RECORD: {action.Describe()} – there is no saved original value; left as it is.");
+                        continue;
+                    }
+
+                    var now = await action.CaptureAsync(context).ConfigureAwait(false);
+                    if (action.SameState(snapshot, now))
+                    {
+                        notes.Add($"{action.Describe()}: it was already like this before MixonTweaks made any change");
+                        _log.Info($"  ORIGINAL: {action.Describe()} – the original state recorded on {Original.Entry(action.Signature)?.CapturedUtc.ToLocalTime():yyyy-MM-dd} already had this value.");
+                        continue;
+                    }
                 }
 
                 var holder = await FindOtherHolderAsync(tweak, action, context).ConfigureAwait(false);
@@ -431,21 +527,28 @@ public sealed class TweakEngine
                 }
 
                 var before = await action.CaptureAsync(context).ConfigureAwait(false);
-                _log.Info($"  BEFORE: {before.Summary}");
-                if (snapshot is not null)
+                if (Options.DryRun)
                 {
-                    await action.RestoreAsync(context, snapshot).ConfigureAwait(false);
-                    _log.Info($"  RESTORED: {snapshot.Summary}");
-                }
-                else
-                {
-                    await action.RevertToDefaultAsync(context).ConfigureAwait(false);
-                    _log.Info($"  RESET TO WINDOWS DEFAULT: {action.Describe()}");
+                    if (!action.SameState(snapshot, before))
+                    {
+                        planned.Add($"{before.Summary}  →  {snapshot.Summary}");
+                        _log.Info($"  WOULD RESTORE: {before.Summary} -> {snapshot.Summary}");
+                    }
+
+                    continue;
                 }
 
+                _log.Info($"  BEFORE: {before.Summary}");
+                await action.RestoreAsync(context, snapshot).ConfigureAwait(false);
+                _log.Info($"  RESTORED: {snapshot.Summary}");
                 changed++;
                 var after = await action.CaptureAsync(CreateContext(CancellationToken.None, null)).ConfigureAwait(false);
                 _log.Info($"  AFTER: {after.Summary}");
+                if (action.CountsForStatus && !action.SameState(snapshot, after))
+                {
+                    notRestored.Add(action.Describe());
+                    _log.Warn($"  NOT CONFIRMED: {action.Describe()} reads {after.Summary}, expected {snapshot.Summary}.");
+                }
             }
             catch (OperationCanceledException)
             {
@@ -463,6 +566,12 @@ public sealed class TweakEngine
             }
         }
 
+        if (Options.DryRun)
+        {
+            var text = planned.Count == 0 ? "Dry run: nothing would change." : $"Dry run: {planned.Count} setting(s) would be restored.";
+            return Result(tweak, OperationOutcome.Skipped, text) with { Planned = planned };
+        }
+
         if (errors.Count > 0)
         {
             return Result(tweak, OperationOutcome.Failed, $"{string.Join("; ", errors)} (backup kept, you can retry)");
@@ -473,14 +582,283 @@ public sealed class TweakEngine
             _backups.Archive(tweak.Id);
         }
 
-        if (backup is null && changed == 0)
+        if (changed == 0)
         {
+            if (notes.Count > 0)
+            {
+                var message = "MixonTweaks did not change these settings, so there is no earlier value to go back to. Use \"Reset to Windows defaults\" to set them to the Windows default instead.";
+                _log.Info($"SKIP revert {tweak.Id}: {string.Join("; ", notes)}");
+                return Result(tweak, OperationOutcome.Skipped, message);
+            }
+
             _log.Info($"SKIP revert {tweak.Id}: already in its original state.");
             return Result(tweak, OperationOutcome.Skipped, "Already in the original state.");
         }
 
-        _log.Info($"DONE revert {tweak.Id}.");
-        return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, "Reverted.", context.RestartRequested ? RestartKind.Reboot : tweak.Restart);
+        var done = notRestored.Count == 0 ? "Reverted to the saved original state." : $"Reverted, but {notRestored.Count} setting(s) read back different from the saved original: {string.Join("; ", notRestored)}";
+        _log.Info($"DONE revert {tweak.Id}: {done}");
+        return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, done, context.RestartRequested ? RestartKind.Reboot : tweak.Restart) { NotStuck = notRestored };
+    }
+
+    private async Task<OperationResult> ResetCoreAsync(TweakDefinition tweak, CancellationToken token, Action<string>? output)
+    {
+        token.ThrowIfCancellationRequested();
+        _log.Info($"{(Options.DryRun ? "DRY RUN " : string.Empty)}RESET TO WINDOWS DEFAULTS {tweak.Id} – {tweak.Name}");
+        var context = CreateContext(token, output);
+        var errors = new List<string>();
+        var planned = new List<string>();
+        var changed = 0;
+        foreach (var action in tweak.Actions.Where(a => a.AppliesTo(Profile)).Reverse())
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                var state = await action.DetectAsync(context).ConfigureAwait(false);
+                var applied = state.Kind == ActionStateKind.Applied || (state.Kind == ActionStateKind.Absent && _backups.Has(tweak.Id));
+                if (!applied)
+                {
+                    continue;
+                }
+
+                var holder = await FindOtherHolderAsync(tweak, action, context).ConfigureAwait(false);
+                if (holder is not null)
+                {
+                    _log.Info($"  KEPT: {action.Describe()} – still required by \"{holder}\".");
+                    continue;
+                }
+
+                if (Options.DryRun)
+                {
+                    planned.Add($"{action.Describe()} → {action.DescribeRevert()}");
+                    continue;
+                }
+
+                var before = await action.CaptureAsync(context).ConfigureAwait(false);
+                _log.Info($"  BEFORE: {before.Summary}");
+                await action.RevertToDefaultAsync(context).ConfigureAwait(false);
+                changed++;
+                var after = await action.CaptureAsync(CreateContext(CancellationToken.None, null)).ConfigureAwait(false);
+                _log.Info($"  AFTER (Windows default): {after.Summary}");
+            }
+            catch (OperationCanceledException)
+            {
+                return Result(tweak, OperationOutcome.Cancelled, "Cancelled; run Reset again to finish.");
+            }
+            catch (Exception ex) when (action.BestEffort)
+            {
+                _log.Warn($"  WARNING (optional step failed): {action.Describe()} – {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex.Message);
+                _log.Error($"  FAILED to reset: {action.Describe()}", ex);
+            }
+        }
+
+        if (Options.DryRun)
+        {
+            return Result(tweak, OperationOutcome.Skipped, planned.Count == 0 ? "Dry run: nothing would change." : $"Dry run: {planned.Count} setting(s) would be reset.") with { Planned = planned };
+        }
+
+        if (errors.Count > 0)
+        {
+            return Result(tweak, OperationOutcome.Failed, string.Join("; ", errors));
+        }
+
+        if (_backups.Has(tweak.Id))
+        {
+            _backups.Archive(tweak.Id);
+        }
+
+        return changed == 0
+            ? Result(tweak, OperationOutcome.Skipped, "Not applied; nothing to reset.")
+            : new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, "Reset to the Windows default.", context.RestartRequested ? RestartKind.Reboot : tweak.Restart);
+    }
+
+    /// <summary>
+    /// Records the original state of every setting the catalog can change (first start). Backups made by
+    /// earlier builds are added first, because they hold the values from before those changes. Entries
+    /// that already exist are never replaced.
+    /// </summary>
+    public async Task<int> CaptureOriginalStateAsync(IProgress<(int Done, int Total)>? progress, CancellationToken token)
+    {
+        var added = 0;
+        foreach (var backup in _backups.All.OrderBy(b => b.CreatedUtc))
+        {
+            foreach (var snapshot in backup.Actions)
+            {
+                if (Original.TryAdd(snapshot, "backup", backup.OsBuild))
+                {
+                    added++;
+                }
+
+                Original.MarkTouched(snapshot.Signature);
+            }
+        }
+
+        var tweaks = _catalog.Where(t => AvailabilityProblem(t) is null).ToList();
+        for (var i = 0; i < tweaks.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            progress?.Report((i, tweaks.Count));
+            await _writeLock.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                var context = CreateContext(token, null);
+                foreach (var action in tweaks[i].Actions.Where(a => a.AppliesTo(Profile) && a.CountsForStatus && !Original.Has(a.Signature)))
+                {
+                    try
+                    {
+                        var state = await action.DetectAsync(context).ConfigureAwait(false);
+                        if (state.Kind is ActionStateKind.NotAvailable or ActionStateKind.Absent)
+                        {
+                            continue;
+                        }
+
+                        if (Original.TryAdd(await action.CaptureAsync(context).ConfigureAwait(false), "first-start", Profile.Build))
+                        {
+                            added++;
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _log.Warn($"Original state of {action.Describe()} could not be read: {ex.Message}");
+                    }
+                }
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+
+            if (i % 50 == 49)
+            {
+                Original.Save();
+            }
+        }
+
+        Original.MarkComplete();
+        Original.Save();
+        progress?.Report((tweaks.Count, tweaks.Count));
+        _log.Info($"Original state recorded: {Original.Count} settings ({added} new) in {Original.FilePath}.");
+        return added;
+    }
+
+    /// <summary>
+    /// Puts every setting MixonTweaks ever changed back to the recorded original state, also when its
+    /// per-tweak backup is gone (run after reverting the tweaks that still have backups). Verifies each one.
+    /// </summary>
+    public async Task<IReadOnlyList<OperationResult>> RestoreTouchedOriginalsAsync(CancellationToken token, Action<string>? output = null)
+    {
+        var results = new List<OperationResult>();
+        await _writeLock.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var context = CreateContext(token, output);
+            var actions = _catalog
+                .SelectMany(t => t.Actions.Where(a => a.AppliesTo(Profile) && a.CountsForStatus).Select(a => (Tweak: t, Action: a)))
+                .GroupBy(x => x.Action.Signature, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            foreach (var signature in Original.Touched)
+            {
+                token.ThrowIfCancellationRequested();
+                var original = Original.Find(signature);
+                if (original is null || !actions.TryGetValue(signature, out var item))
+                {
+                    continue;
+                }
+
+                var (tweak, action) = item;
+                try
+                {
+                    if (_backups.All.Any(b => b.Find(signature) is not null))
+                    {
+                        continue;
+                    }
+
+                    var state = await action.DetectAsync(context).ConfigureAwait(false);
+                    if (state.Kind is ActionStateKind.NotAvailable)
+                    {
+                        continue;
+                    }
+
+                    var now = await action.CaptureAsync(context).ConfigureAwait(false);
+                    if (action.SameState(original, now))
+                    {
+                        continue;
+                    }
+
+                    if (Options.DryRun)
+                    {
+                        _log.Info($"  WOULD RESTORE ORIGINAL: {now.Summary} -> {original.Summary}");
+                        results.Add(new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Skipped, $"Dry run: {now.Summary} → {original.Summary}", RestartKind.None) { Planned = new[] { $"{now.Summary} → {original.Summary}" } });
+                        continue;
+                    }
+
+                    _log.Info($"RESTORE ORIGINAL {signature}: {now.Summary} -> {original.Summary}");
+                    await action.RestoreAsync(context, original).ConfigureAwait(false);
+                    var after = await action.CaptureAsync(CreateContext(CancellationToken.None, null)).ConfigureAwait(false);
+                    var ok = action.SameState(original, after);
+                    if (!ok)
+                    {
+                        _log.Warn($"  NOT CONFIRMED: reads {after.Summary}, expected {original.Summary}.");
+                    }
+
+                    results.Add(new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Succeeded, ok ? $"Original restored: {original.Summary}" : $"Restored, but reads {after.Summary}", tweak.Restart)
+                    {
+                        NotStuck = ok ? Array.Empty<string>() : new[] { action.Describe() },
+                    });
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _log.Error($"  FAILED to restore the original of {action.Describe()}", ex);
+                    results.Add(new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Failed, ex.Message, RestartKind.None));
+                }
+            }
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+
+        return results;
+    }
+
+    /// <summary>Reads back every recorded original setting and lists those that differ now (for the UI and tests).</summary>
+    public async Task<IReadOnlyList<string>> CompareWithOriginalAsync(bool touchedOnly, CancellationToken token)
+    {
+        var differences = new List<string>();
+        var context = CreateContext(token, null);
+        var signatures = touchedOnly ? Original.Touched.ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var action in _catalog.SelectMany(t => t.Actions).Where(a => a.AppliesTo(Profile) && a.CountsForStatus))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!seen.Add(action.Signature) || (signatures is not null && !signatures.Contains(action.Signature)))
+            {
+                continue;
+            }
+
+            var original = Original.Find(action.Signature);
+            if (original is null)
+            {
+                continue;
+            }
+
+            var state = await action.DetectAsync(context).ConfigureAwait(false);
+            if (state.Kind is ActionStateKind.NotAvailable)
+            {
+                continue;
+            }
+
+            var now = await action.CaptureAsync(context).ConfigureAwait(false);
+            if (!action.SameState(original, now))
+            {
+                differences.Add($"{now.Summary} (original: {original.Summary})");
+            }
+        }
+
+        return differences;
     }
 
     private async Task<string?> FindOtherHolderAsync(TweakDefinition tweak, TweakAction action, TweakContext context)

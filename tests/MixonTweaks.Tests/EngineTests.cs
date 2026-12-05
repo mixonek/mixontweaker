@@ -86,19 +86,29 @@ public sealed class EngineTests
     }
 
     [Fact]
-    public async Task RevertWithoutBackupUsesWindowsDefaultOrSkips()
+    public async Task RevertWithoutAnyRecordLeavesTheValueAndResetWritesTheWindowsDefault()
     {
         var withDefault = Tweak("d", new RegistryValueAction(RegHive.CurrentUser, TestKey, "A", RegValue.DWord(0), RegValue.DWord(1)));
         var noDefault = Tweak("n", Reg("B", 0));
         using var rig = new TestRig(new[] { withDefault, noDefault });
         rig.Registry.SetValue(RegHive.CurrentUser, TestKey, "A", RegValue.DWord(0));
+        rig.Registry.SetValue(RegHive.CurrentUser, TestKey, "B", RegValue.DWord(0));
 
+        // Revert never writes a guessed default: without a backup or a recorded original nothing changes.
         var r1 = await rig.Engine.RevertAsync(withDefault, default);
-        Assert.Equal(OperationOutcome.Succeeded, r1.Outcome);
+        Assert.Equal(OperationOutcome.Skipped, r1.Outcome);
+        Assert.Contains("Reset to Windows defaults", r1.Message, StringComparison.Ordinal);
+        Assert.Equal(RegValue.DWord(0), rig.Registry.GetValue(RegHive.CurrentUser, TestKey, "A"));
+
+        // "Reset to Windows defaults" is the separate, explicit way to get the documented default.
+        var r2 = await rig.Engine.ResetToDefaultsAsync(withDefault, default);
+        Assert.Equal(OperationOutcome.Succeeded, r2.Outcome);
         Assert.Equal(RegValue.DWord(1), rig.Registry.GetValue(RegHive.CurrentUser, TestKey, "A"));
 
-        var r2 = await rig.Engine.RevertAsync(noDefault, default);
-        Assert.Equal(OperationOutcome.Skipped, r2.Outcome);
+        // Without a documented default, reset deletes the value MixonTweaks would have created.
+        var r3 = await rig.Engine.ResetToDefaultsAsync(noDefault, default);
+        Assert.Equal(OperationOutcome.Succeeded, r3.Outcome);
+        Assert.Null(rig.Registry.GetValue(RegHive.CurrentUser, TestKey, "B"));
     }
 
     [Fact]

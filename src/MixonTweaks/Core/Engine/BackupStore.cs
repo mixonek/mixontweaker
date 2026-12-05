@@ -10,6 +10,9 @@ namespace MixonTweaks.Core.Engine;
 /// <summary>The stored original state of one applied tweak.</summary>
 public sealed class TweakBackup
 {
+    /// <summary>Version of the JSON layout. Files without the field are format 1 and are read the same way.</summary>
+    public const int FormatVersion = 2;
+
     public required string TweakId { get; init; }
 
     public required string TweakName { get; init; }
@@ -25,6 +28,7 @@ public sealed class TweakBackup
 
     public JsonObject ToJson() => new()
     {
+        ["formatVersion"] = FormatVersion,
         ["tweakId"] = TweakId,
         ["tweakName"] = TweakName,
         ["createdUtc"] = CreatedUtc.ToString("o", CultureInfo.InvariantCulture),
@@ -32,7 +36,18 @@ public sealed class TweakBackup
         ["actions"] = new JsonArray(Actions.Select(a => (JsonNode?)a.ToJson()).ToArray()),
     };
 
-    public static TweakBackup FromJson(JsonNode node) => new()
+    public static TweakBackup FromJson(JsonNode node)
+    {
+        var version = node["formatVersion"]?.GetValue<int>() ?? 1;
+        if (version > FormatVersion)
+        {
+            throw new FormatException($"The backup was written by a newer MixonTweaks (format {version}).");
+        }
+
+        return Parse(node);
+    }
+
+    private static TweakBackup Parse(JsonNode node) => new()
     {
         TweakId = node["tweakId"]!.GetValue<string>(),
         TweakName = node["tweakName"]?.GetValue<string>() ?? string.Empty,
@@ -58,10 +73,29 @@ public sealed class BackupStore
         Directory = directory;
         _log = log;
         System.IO.Directory.CreateDirectory(directory);
+        Original = new OriginalStateStore(directory, log);
+        Journal = new BatchJournal(directory, log);
         LoadAll();
     }
 
     public string Directory { get; }
+
+    /// <summary>The PC's state before MixonTweaks changed anything (original-state.json).</summary>
+    public OriginalStateStore Original { get; }
+
+    /// <summary>Transaction journal of the last batch (journal.json).</summary>
+    public BatchJournal Journal { get; }
+
+    /// <summary>Reads the backup folder again (after an import).</summary>
+    public void Reload()
+    {
+        lock (_sync)
+        {
+            _backups.Clear();
+        }
+
+        LoadAll();
+    }
 
     public string RevertedDirectory => Path.Combine(Directory, "Reverted");
 
@@ -177,6 +211,12 @@ public sealed class BackupStore
     {
         foreach (var file in System.IO.Directory.GetFiles(Directory, "*.json"))
         {
+            var name = Path.GetFileName(file);
+            if (name.Equals(OriginalStateStore.FileName, StringComparison.OrdinalIgnoreCase) || name.Equals(BatchJournal.FileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             try
             {
                 var node = JsonNode.Parse(File.ReadAllText(file));
@@ -186,7 +226,10 @@ public sealed class BackupStore
                 }
 
                 var backup = TweakBackup.FromJson(node);
-                _backups[backup.TweakId] = backup;
+                lock (_sync)
+                {
+                    _backups[backup.TweakId] = backup;
+                }
             }
             catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException or FormatException or NullReferenceException or KeyNotFoundException)
             {

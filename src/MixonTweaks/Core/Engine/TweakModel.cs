@@ -237,6 +237,9 @@ public sealed class EngineOptions
 
     /// <summary>Folder for file backups made by actions (hosts file copies).</summary>
     public string BackupDirectory { get; set; } = Path.GetTempPath();
+
+    /// <summary>When true, apply, revert and reset only report what they would change and change nothing.</summary>
+    public bool DryRun { get; set; }
 }
 
 /// <summary>Everything an action needs while it runs.</summary>
@@ -339,6 +342,29 @@ public abstract class TweakAction
     public abstract Task RevertToDefaultAsync(TweakContext context);
 
     protected ActionSnapshot Snapshot(string summary, JsonObject data) => new() { Signature = Signature, Summary = summary, Data = data };
+
+    /// <summary>Snapshot keys that describe the setting itself (null: every key). Volatile details are left out.</summary>
+    protected virtual IReadOnlyList<string>? StateKeys => null;
+
+    /// <summary>True when two snapshots of this action describe the same system state.</summary>
+    public virtual bool SameState(ActionSnapshot expected, ActionSnapshot actual) =>
+        JsonNode.DeepEquals(Project(expected.Data), Project(actual.Data));
+
+    private JsonObject Project(JsonObject data)
+    {
+        if (StateKeys is not { } keys)
+        {
+            return data;
+        }
+
+        var result = new JsonObject();
+        foreach (var key in keys)
+        {
+            result[key] = data[key]?.DeepClone();
+        }
+
+        return result;
+    }
 }
 
 /// <summary>Package names that must never be removed.</summary>

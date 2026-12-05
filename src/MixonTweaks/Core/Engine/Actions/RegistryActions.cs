@@ -33,6 +33,8 @@ public sealed class RegistryValueAction : TweakAction
 
     public override string KindLabel => "Registry";
 
+    protected override IReadOnlyList<string>? StateKeys { get; } = new[] { "existed", "value" };
+
     private string ValueLabel => Name.Length == 0 ? "(Default)" : Name;
 
     public override string Describe() => $"{RegPath.Full(Hive, Path)}  {ValueLabel} = {Value.Display()}";
@@ -133,6 +135,8 @@ public sealed class RegistryDeleteValueAction : TweakAction
     public override string Signature => $"reg|{Hive}|{Path}|{Name}".ToLowerInvariant();
 
     public override string KindLabel => "Registry";
+
+    protected override IReadOnlyList<string>? StateKeys { get; } = new[] { "existed", "value" };
 
     public override string Describe() => $"{RegPath.Full(Hive, Path)}  {(Name.Length == 0 ? "(Default)" : Name)} – value deleted";
 

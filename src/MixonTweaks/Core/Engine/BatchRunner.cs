@@ -11,6 +11,10 @@ public sealed class BatchSummary
 {
     public required bool IsApply { get; init; }
 
+    public BatchKind Kind { get; init; }
+
+    public bool DryRun { get; init; }
+
     public List<OperationResult> Results { get; } = new();
 
     public bool Cancelled { get; set; }
@@ -28,7 +32,10 @@ public sealed class BatchSummary
         .Max();
 }
 
-/// <summary>Runs apply or revert for a list of tweaks, one after another.</summary>
+/// <summary>
+/// Runs apply, revert or reset for a list of tweaks, one after another. One failing tweak never stops the
+/// batch. Every batch is recorded in the journal, so an interrupted batch can be finished or rolled back.
+/// </summary>
 public sealed class BatchRunner
 {
     private readonly TweakEngine _engine;
@@ -40,10 +47,17 @@ public sealed class BatchRunner
         _log = log;
     }
 
-    public async Task<BatchSummary> RunAsync(IReadOnlyList<TweakDefinition> tweaks, bool apply, IProgress<BatchProgress>? progress, CancellationToken token, Action<string>? output = null)
+    public BatchJournal Journal => _engine.Backups.Journal;
+
+    public Task<BatchSummary> RunAsync(IReadOnlyList<TweakDefinition> tweaks, bool apply, IProgress<BatchProgress>? progress, CancellationToken token, Action<string>? output = null) =>
+        RunAsync(tweaks, apply ? BatchKind.Apply : BatchKind.Revert, progress, token, output);
+
+    public async Task<BatchSummary> RunAsync(IReadOnlyList<TweakDefinition> tweaks, BatchKind kind, IProgress<BatchProgress>? progress, CancellationToken token, Action<string>? output = null)
     {
-        var summary = new BatchSummary { IsApply = apply };
-        _log.Info($"===== {(apply ? "Apply" : "Revert")} {tweaks.Count} tweak(s) =====");
+        var dryRun = _engine.Options.DryRun;
+        var summary = new BatchSummary { IsApply = kind == BatchKind.Apply, Kind = kind, DryRun = dryRun };
+        _log.Info($"===== {(dryRun ? "DRY RUN: " : string.Empty)}{Verb(kind)} {tweaks.Count} tweak(s) =====");
+        var record = dryRun ? null : Journal.Begin(kind, tweaks.Select(t => t.Id));
         for (var i = 0; i < tweaks.Count; i++)
         {
             var tweak = tweaks[i];
@@ -54,24 +68,18 @@ public sealed class BatchRunner
                 break;
             }
 
-            OperationResult result;
-            try
+            if (record is not null)
             {
-                result = apply
-                    ? await _engine.ApplyAsync(tweak, token, output).ConfigureAwait(false)
-                    : await _engine.RevertAsync(tweak, token, output).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                result = new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Cancelled, "Cancelled.", RestartKind.None);
-            }
-            catch (Exception ex)
-            {
-                _log.Error($"Unexpected error for {tweak.Id}", ex);
-                result = new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Failed, ex.Message, RestartKind.None);
+                Journal.Starting(record, tweak.Id);
             }
 
+            var result = await RunOneAsync(tweak, kind, token, output).ConfigureAwait(false);
             summary.Results.Add(result);
+            if (record is not null)
+            {
+                Journal.Finished(record, tweak.Id, result.Outcome == OperationOutcome.Succeeded);
+            }
+
             if (result.Outcome == OperationOutcome.Cancelled)
             {
                 summary.Cancelled = true;
@@ -79,10 +87,111 @@ public sealed class BatchRunner
             }
         }
 
+        if (record is not null)
+        {
+            Journal.End(record, summary.Cancelled ? JournalState.Cancelled : JournalState.Completed);
+        }
+
         progress?.Report(new BatchProgress(tweaks.Count, tweaks.Count, string.Empty));
         _log.Info($"===== Finished: {summary.Succeeded} succeeded, {summary.Failed} failed, {summary.Skipped} skipped{(summary.Cancelled ? ", cancelled" : string.Empty)} =====");
         return summary;
     }
+
+    /// <summary>The tweaks applied by the last finished apply batch that still have a backup, newest first.</summary>
+    public IReadOnlyList<TweakDefinition> LastBatchToRevert()
+    {
+        var last = Journal.Last;
+        if (last is null || last.Kind != BatchKind.Apply || last.State == JournalState.Running)
+        {
+            return Array.Empty<TweakDefinition>();
+        }
+
+        return last.Completed.AsEnumerable().Reverse()
+            .Where(id => _engine.Backups.Has(id))
+            .Select(id => _engine.Find(id))
+            .OfType<TweakDefinition>()
+            .ToList();
+    }
+
+    /// <summary>
+    /// Brings an interrupted batch to a consistent state. The tweak that was in progress is always
+    /// returned to its saved state (apply) or reverted again (revert/reset); then, depending on
+    /// <paramref name="rollBack"/>, the tweaks the batch had already finished are reverted, or the tweaks it
+    /// had not reached yet are run.
+    /// </summary>
+    public async Task<BatchSummary> RecoverAsync(bool rollBack, IProgress<BatchProgress>? progress, CancellationToken token, Action<string>? output = null)
+    {
+        var record = Journal.Interrupted ?? throw new InvalidOperationException("No interrupted batch was found.");
+        _log.Info($"===== Recovering the interrupted {Verb(record.Kind).ToLowerInvariant()} batch from {record.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} ({(rollBack ? "roll back" : "finish")}) =====");
+        var summary = new BatchSummary { IsApply = false, Kind = BatchKind.Revert };
+        if (record.Current is { } current && _engine.Find(current) is { } inProgress)
+        {
+            var result = record.Kind == BatchKind.Apply
+                ? (_engine.Backups.Has(current) ? await _engine.RevertAsync(inProgress, token, output).ConfigureAwait(false) : null)
+                : await RunOneAsync(inProgress, record.Kind, token, output).ConfigureAwait(false);
+            if (result is not null)
+            {
+                summary.Results.Add(result);
+            }
+        }
+
+        IReadOnlyList<TweakDefinition> next;
+        BatchKind kind;
+        if (rollBack && record.Kind == BatchKind.Apply)
+        {
+            kind = BatchKind.Revert;
+            next = record.Completed.AsEnumerable().Reverse().Select(id => _engine.Find(id)).OfType<TweakDefinition>().ToList();
+        }
+        else if (!rollBack)
+        {
+            kind = record.Kind;
+            next = record.Remaining.Select(id => _engine.Find(id)).OfType<TweakDefinition>().ToList();
+        }
+        else
+        {
+            kind = record.Kind;
+            next = Array.Empty<TweakDefinition>();
+        }
+
+        Journal.End(record, JournalState.Recovered);
+        if (next.Count > 0)
+        {
+            var rest = await RunAsync(next, kind, progress, token, output).ConfigureAwait(false);
+            summary.Results.AddRange(rest.Results);
+            summary.Cancelled = rest.Cancelled;
+        }
+
+        return summary;
+    }
+
+    private async Task<OperationResult> RunOneAsync(TweakDefinition tweak, BatchKind kind, CancellationToken token, Action<string>? output)
+    {
+        try
+        {
+            return kind switch
+            {
+                BatchKind.Apply => await _engine.ApplyAsync(tweak, token, output).ConfigureAwait(false),
+                BatchKind.Revert => await _engine.RevertAsync(tweak, token, output).ConfigureAwait(false),
+                _ => await _engine.ResetToDefaultsAsync(tweak, token, output).ConfigureAwait(false),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Cancelled, "Cancelled.", RestartKind.None);
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Unexpected error for {tweak.Id}", ex);
+            return new OperationResult(tweak.Id, tweak.Name, OperationOutcome.Failed, ex.Message, RestartKind.None);
+        }
+    }
+
+    private static string Verb(BatchKind kind) => kind switch
+    {
+        BatchKind.Apply => "Apply",
+        BatchKind.Revert => "Revert",
+        _ => "Reset to Windows defaults",
+    };
 }
 
 /// <summary>Result of creating a restore point.</summary>

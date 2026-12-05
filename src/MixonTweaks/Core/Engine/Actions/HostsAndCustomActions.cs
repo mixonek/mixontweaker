@@ -23,6 +23,8 @@ public sealed class HostsBlockAction : TweakAction
 
     public override string KindLabel => "Hosts file";
 
+    protected override IReadOnlyList<string>? StateKeys { get; } = new[] { "hadBlock" };
+
     public override string Describe() => $"Adds {Domains.Count} entries to the hosts file: {string.Join(", ", Domains.Select(d => $"0.0.0.0 {d}"))}";
 
     public override string DescribeRevert() => "Removes the MixonTweaks block from the hosts file (the original file is also kept in Backups/Hosts).";
@@ -38,24 +40,27 @@ public sealed class HostsBlockAction : TweakAction
         return Task.FromResult(ActionState.From(content.Contains(BeginMarker, StringComparison.Ordinal)));
     }
 
+    /// <summary>Reads only: the copy of the hosts file is made by <see cref="ApplyAsync"/>, right before it is changed.</summary>
     public override Task<ActionSnapshot> CaptureAsync(TweakContext context)
     {
         var content = SafeRead(context) ?? string.Empty;
-        var folder = Path.Combine(context.Options.BackupDirectory, "Hosts");
-        Directory.CreateDirectory(folder);
-        var copy = Path.Combine(folder, $"hosts_original_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.txt");
-        File.WriteAllText(copy, content, new UTF8Encoding(false));
         var data = new JsonObject
         {
-            ["copy"] = copy,
             ["hadBlock"] = content.Contains(BeginMarker, StringComparison.Ordinal),
+            ["lines"] = content.Split('\n').Length,
         };
-        return Task.FromResult(Snapshot($"Hosts file: {content.Split('\n').Length} lines (copy saved to {copy})", data));
+        return Task.FromResult(Snapshot($"Hosts file: {content.Split('\n').Length} lines, MixonTweaks block {(data["hadBlock"]!.GetValue<bool>() ? "present" : "not present")}", data));
     }
 
     public override Task ApplyAsync(TweakContext context)
     {
-        var content = RemoveBlock(context.Platform.Hosts.Read());
+        var original = context.Platform.Hosts.Read();
+        var folder = Path.Combine(context.Options.BackupDirectory, "Hosts");
+        Directory.CreateDirectory(folder);
+        var copy = Path.Combine(folder, $"hosts_before_{DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}.txt");
+        File.WriteAllText(copy, original, new UTF8Encoding(false));
+        context.Log.Info($"  Hosts file copied to {copy} before the change.");
+        var content = RemoveBlock(original);
         var builder = new StringBuilder(content.TrimEnd('\r', '\n'));
         builder.Append("\r\n\r\n").Append(BeginMarker).Append("\r\n");
         foreach (var domain in Domains)

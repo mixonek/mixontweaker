@@ -66,6 +66,8 @@ public sealed class PowerSettingAction : TweakAction
 
     public override string KindLabel => "Power";
 
+    protected override IReadOnlyList<string>? StateKeys { get; } = new[] { "ac", "dc" };
+
     public override string Describe()
     {
         var parts = new List<string>();

@@ -335,6 +335,8 @@ public sealed class TestRig : IDisposable
 
     public TweakContext Context() => Engine.CreateContext(CancellationToken.None, null);
 
+    public BatchRunner Batch() => new(Engine, Log);
+
     public void Dispose()
     {
         try
