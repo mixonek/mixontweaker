@@ -46,9 +46,10 @@ public sealed partial class TweakItemViewModel : ObservableObject
 
     public string CategoryTitle => CategoryInfo.Title(Definition.Category);
 
-    public RiskLevel Risk => Definition.Risk;
+    /// <summary>Risk on this PC (power management tweaks are riskier on laptops).</summary>
+    public RiskLevel Risk => Definition.RiskFor(_host.Services.Profile);
 
-    public string RiskText => Definition.Risk switch
+    public string RiskText => Risk switch
     {
         RiskLevel.High => "High risk",
         RiskLevel.Medium => "Medium risk",
@@ -57,9 +58,26 @@ public sealed partial class TweakItemViewModel : ObservableObject
 
     public bool Recommended => Definition.Recommended;
 
-    public string? Warning => Definition.Warning;
+    public string? Warning => Definition.WarningFor(_host.Services.Profile);
 
-    public bool HasWarning => !string.IsNullOrWhiteSpace(Definition.Warning);
+    public bool HasWarning => !string.IsNullOrWhiteSpace(Warning);
+
+    public Effectiveness Effectiveness => Definition.Effectiveness;
+
+    /// <summary>Badge text for performance tweaks; null for tweaks without an effect note (privacy, interface...).</summary>
+    public string? EffectivenessText => Definition.EffectNote is null ? null : Definition.Effectiveness switch
+    {
+        Effectiveness.Effective => "Effective",
+        Effectiveness.Situational => "Situational",
+        Effectiveness.Placebo => "Placebo",
+        _ => "Harmful",
+    };
+
+    public bool HasEffectiveness => EffectivenessText is not null;
+
+    public string? EffectNote => Definition.EffectNote;
+
+    public bool HasEffectNote => !string.IsNullOrWhiteSpace(Definition.EffectNote);
 
     public string? RestartText => Definition.Restart switch
     {

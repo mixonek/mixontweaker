@@ -25,6 +25,10 @@
                         <Border x:Name="RiskBadge" Style="{StaticResource Badge}">
                             <TextBlock x:Name="RiskText" Text="{Binding RiskText}" Style="{StaticResource Badge.Text}" />
                         </Border>
+                        <Border x:Name="EffectBadge" Style="{StaticResource Badge}" Visibility="{Binding HasEffectiveness, Converter={StaticResource BoolToVis}}"
+                                ToolTip="Effective: measurable gain. Situational: helps only on some PCs or games. Placebo: no measurable gain. Harmful: usually makes things worse.">
+                            <TextBlock x:Name="EffectText" Text="{Binding EffectivenessText}" Style="{StaticResource Badge.Text}" />
+                        </Border>
                         <Border Style="{StaticResource Badge}" Visibility="{Binding Recommended, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Recommended" Style="{StaticResource Badge.Text}" />
                         </Border>
@@ -35,6 +39,15 @@
                         <TextBlock Text="{Binding CategoryTitle}" Style="{StaticResource Text.Small}" VerticalAlignment="Center"
                                    Visibility="{Binding ShowCategory, RelativeSource={RelativeSource AncestorType=views:TweakListView}, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
+
+                    <Grid Margin="0,8,0,0" Visibility="{Binding HasEffectNote, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="13" VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding EffectNote}" Style="{StaticResource Text.Body}" />
+                    </Grid>
 
                     <Grid Margin="0,8,0,0" Visibility="{Binding HasWarning, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
@@ -86,6 +99,13 @@
             <DataTrigger Binding="{Binding Risk}" Value="{x:Static engine:RiskLevel.Medium}">
                 <Setter TargetName="RiskBadge" Property="BorderBrush" Value="{StaticResource B.TextDim}" />
                 <Setter TargetName="RiskText" Property="Foreground" Value="{StaticResource B.Text}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Effectiveness}" Value="{x:Static engine:Effectiveness.Placebo}">
+                <Setter TargetName="EffectText" Property="Foreground" Value="{StaticResource B.TextDim}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Effectiveness}" Value="{x:Static engine:Effectiveness.Harmful}">
+                <Setter TargetName="EffectBadge" Property="BorderBrush" Value="{StaticResource B.Accent}" />
+                <Setter TargetName="EffectText" Property="FontWeight" Value="SemiBold" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                 <Setter TargetName="Details" Property="Visibility" Value="Visible" />
