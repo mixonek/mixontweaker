@@ -22,7 +22,7 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
     private readonly Dictionary<string, List<TweakItemViewModel>> _bySignature = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _detectCts;
-    private bool _restorePointHandled;
+    private bool _restorePointSkipped;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentPage))]
@@ -71,6 +71,16 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
 
     [ObservableProperty]
     private int _appliedCount;
+
+    /// <summary>Preview mode: apply, revert and reset only report what they would change.</summary>
+    [ObservableProperty]
+    private bool _isDryRun;
+
+    partial void OnIsDryRunChanged(bool value)
+    {
+        Services.Options.DryRun = value;
+        Services.Log.Info(value ? "Preview mode (dry run) is on: nothing will be changed." : "Preview mode (dry run) is off.");
+    }
 
     public MainViewModel(AppServices services)
     {
@@ -194,14 +204,95 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
             await SelectedNavItem.OnNavigatedToAsync().ConfigureAwait(true);
         }
 
+        await RecoverInterruptedBatchAsync().ConfigureAwait(true);
         await DetectAllAsync().ConfigureAwait(true);
+        await CaptureOriginalStateAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// First start (or a start after an update that added tweaks): records the current value of every
+    /// setting MixonTweaks can change, so "Restore my original state" can always go back to it.
+    /// </summary>
+    private async Task CaptureOriginalStateAsync()
+    {
+        var original = Services.Engine.Original;
+        if (original.IsComplete && !Services.Engine.Catalog.Any(t => Services.Engine.AvailabilityProblem(t) is null && t.Actions.Any(a => a.AppliesTo(Services.Profile) && a.CountsForStatus && !original.Has(a.Signature))))
+        {
+            return;
+        }
+
+        IsDetecting = true;
+        try
+        {
+            var dispatcher = Application.Current.Dispatcher;
+            var progress = new Progress<(int Done, int Total)>(p => DetectText = $"Recording the original state {p.Done}/{p.Total}");
+            await Task.Run(() => Services.Engine.CaptureOriginalStateAsync(progress, CancellationToken.None)).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Services.Log.Error("The original state could not be saved", ex);
+        }
+        finally
+        {
+            IsDetecting = false;
+        }
+    }
+
+    /// <summary>Offers to roll back or finish a batch that was interrupted by a crash or power loss.</summary>
+    private async Task RecoverInterruptedBatchAsync()
+    {
+        var interrupted = Services.Batch.Journal.Interrupted;
+        if (interrupted is null)
+        {
+            return;
+        }
+
+        var verb = interrupted.Kind switch
+        {
+            BatchKind.Apply => "applying",
+            BatchKind.Revert => "reverting",
+            _ => "resetting",
+        };
+        var names = interrupted.Tweaks.Select(id => FindItem(id)?.Name ?? id).ToList();
+        var message = $"MixonTweaks was closed while it was {verb} {interrupted.Tweaks.Count} tweak(s) on {interrupted.StartedUtc.ToLocalTime():g}. " +
+            $"{interrupted.Completed.Count} were finished{(interrupted.Current is null ? "." : $" and \"{FindItem(interrupted.Current)?.Name ?? interrupted.Current}\" was in progress; it will be returned to a consistent state.")}";
+        var rollBackText = interrupted.Kind == BatchKind.Apply ? "Undo the whole batch" : "Stop here";
+        var choice = Dialogs.Show(
+            "Unfinished changes",
+            message,
+            new[] { new DialogSection("Tweaks in that batch", null, names) },
+            new DialogButton(rollBackText, "rollback", interrupted.Kind == BatchKind.Apply),
+            new DialogButton("Finish the batch", "finish", interrupted.Kind != BatchKind.Apply),
+            new DialogButton("Decide later", DialogService.Cancel, false, true));
+        if (choice is not ("rollback" or "finish"))
+        {
+            return;
+        }
+
+        BatchSummary? summary = null;
+        await RunAsync("Recovering the interrupted batch", async scope =>
+        {
+            var progress = new Progress<BatchProgress>(p =>
+                scope.Report(100.0 * p.Done / Math.Max(1, p.Total), p.CurrentName.Length == 0 ? "Finishing" : $"{p.Done + 1}/{p.Total}: {p.CurrentName}"));
+            summary = await Services.Batch.RecoverAsync(choice == "rollback", progress, scope.Token, scope.Output).ConfigureAwait(true);
+        }).ConfigureAwait(true);
+        if (summary is not null)
+        {
+            await ShowSummaryAsync(summary, false).ConfigureAwait(true);
+        }
     }
 
     /// <summary>Detects every tweak in the background (pages stay usable meanwhile).</summary>
     public async Task DetectAllAsync()
     {
-        _detectCts?.Cancel();
+        var previous = _detectCts;
         _detectCts = new CancellationTokenSource();
+        if (previous is not null)
+        {
+            await previous.CancelAsync().ConfigureAwait(true);
+            previous.Dispose();
+        }
+
         var token = _detectCts.Token;
         IsDetecting = true;
         try
@@ -311,27 +402,44 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         }
     }
 
-    public async Task ApplyTweaksAsync(IReadOnlyList<TweakItemViewModel> items, bool apply)
+    public Task ApplyTweaksAsync(IReadOnlyList<TweakItemViewModel> items, bool apply) =>
+        RunBatchAsync(items, apply ? BatchKind.Apply : BatchKind.Revert, confirmed: false);
+
+    /// <summary>Applies, reverts or resets a set of tweaks with confirmation, restore point, journal and summary.</summary>
+    public async Task<BatchSummary?> RunBatchAsync(IReadOnlyList<TweakItemViewModel> items, BatchKind kind, bool confirmed)
     {
+        var apply = kind == BatchKind.Apply;
         var batch = items.Where(i => i.IsAvailable).Distinct().ToList();
         if (batch.Count == 0)
         {
-            return;
+            return null;
         }
 
         if (apply && !CheckExclusiveConflicts(batch))
         {
-            return;
+            return null;
         }
 
         if (apply && !ConfirmHighRisk(batch))
         {
-            return;
+            return null;
         }
 
-        if (!apply && batch.Count > 1 && !Dialogs.Confirm("Revert tweaks", $"{batch.Count} tweaks will be returned to the state saved before they were applied (or to the Windows default when no backup exists).", "Revert"))
+        if (apply && !ConfirmIrreversible(batch))
         {
-            return;
+            return null;
+        }
+
+        if (!confirmed && kind == BatchKind.Revert && batch.Count > 1 && !IsDryRun
+            && !Dialogs.Confirm("Revert tweaks", $"{batch.Count} tweaks will be returned to the values saved before they were applied. Settings MixonTweaks has no saved value for are left as they are.", "Revert"))
+        {
+            return null;
+        }
+
+        if (!confirmed && kind == BatchKind.ResetToDefaults && !IsDryRun
+            && !Dialogs.Confirm("Reset to Windows defaults", $"{batch.Count} tweak(s) will be set to the documented Windows default values instead of your saved original values. Use this only when the original values are not available or not wanted.", "Reset"))
+        {
+            return null;
         }
 
         var single = batch.Count == 1;
@@ -341,16 +449,22 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
             item.IsWorking = true;
         }
 
-        var ok = await RunAsync(apply ? "Applying tweaks" : "Reverting tweaks", async scope =>
+        var title = IsDryRun ? "Previewing changes" : kind switch
         {
-            if (apply && !await EnsureRestorePointAsync(scope).ConfigureAwait(true))
+            BatchKind.Apply => "Applying tweaks",
+            BatchKind.Revert => "Reverting tweaks",
+            _ => "Resetting to Windows defaults",
+        };
+        var ok = await RunAsync(title, async scope =>
+        {
+            if (!IsDryRun && kind != BatchKind.Revert && !await EnsureRestorePointAsync(scope).ConfigureAwait(true))
             {
                 return;
             }
 
             var progress = new Progress<BatchProgress>(p =>
                 scope.Report(100.0 * p.Done / Math.Max(1, p.Total), p.CurrentName.Length == 0 ? "Finishing" : $"{p.Done + 1}/{p.Total}: {p.CurrentName}"));
-            summary = await Services.Batch.RunAsync(batch.Select(i => i.Definition).ToList(), apply, progress, scope.Token, scope.Output).ConfigureAwait(true);
+            summary = await Services.Batch.RunAsync(batch.Select(i => i.Definition).ToList(), kind, progress, scope.Token, scope.Output).ConfigureAwait(true);
             scope.Report(null, "Checking the result");
             await DetectAffectedAsync(batch).ConfigureAwait(true);
         }).ConfigureAwait(true);
@@ -370,18 +484,137 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
                 await RedetectAsync(batch).ConfigureAwait(true);
             }
 
-            return;
+            return null;
         }
 
-        foreach (var result in summary.Results.Where(r => r.Outcome == OperationOutcome.Succeeded))
+        if (!summary.DryRun)
         {
-            if (FindItem(result.TweakId) is { } done)
+            foreach (var result in summary.Results.Where(r => r.Outcome == OperationOutcome.Succeeded))
             {
-                done.IsSelected = false;
+                if (FindItem(result.TweakId) is { } done)
+                {
+                    done.IsSelected = false;
+                }
             }
         }
 
         await ShowSummaryAsync(summary, single).ConfigureAwait(true);
+        return summary;
+    }
+
+    /// <summary>
+    /// Restore my original state: reverts every tweak that has a backup, then puts every other setting
+    /// MixonTweaks ever changed back to the recorded original, and verifies the result.
+    /// </summary>
+    public async Task RestoreOriginalStateAsync()
+    {
+        var withBackup = AllItems.Where(i => Services.Backups.Has(i.Id)).ToList();
+        var touched = Services.Engine.Original.Touched.Count;
+        if (withBackup.Count == 0 && touched == 0)
+        {
+            Dialogs.Info("Restore my original state", "MixonTweaks has not changed anything on this PC, so there is nothing to restore.");
+            return;
+        }
+
+        if (!IsDryRun && !Dialogs.Confirm(
+                "Restore my original state",
+                $"Every setting MixonTweaks changed ({touched} recorded, {withBackup.Count} tweak(s) with a backup) is put back to the value it had before MixonTweaks changed it. Settings MixonTweaks never touched stay as they are. Each setting is read back afterwards to confirm it.",
+                "Restore"))
+        {
+            return;
+        }
+
+        var summary = new BatchSummary { IsApply = false, Kind = BatchKind.Revert, DryRun = IsDryRun };
+        var differences = new List<string>();
+        var ok = await RunAsync(IsDryRun ? "Previewing the original state" : "Restoring the original state", async scope =>
+        {
+            var progress = new Progress<BatchProgress>(p =>
+                scope.Report(100.0 * p.Done / Math.Max(1, p.Total), p.CurrentName.Length == 0 ? "Finishing" : $"{p.Done + 1}/{p.Total}: {p.CurrentName}"));
+            if (withBackup.Count > 0)
+            {
+                var reverted = await Services.Batch.RunAsync(withBackup.Select(i => i.Definition).ToList(), BatchKind.Revert, progress, scope.Token, scope.Output).ConfigureAwait(true);
+                summary.Results.AddRange(reverted.Results);
+                summary.Cancelled = reverted.Cancelled;
+            }
+
+            if (summary.Cancelled)
+            {
+                return;
+            }
+
+            scope.Report(null, "Restoring settings without a per-tweak backup");
+            summary.Results.AddRange(await Task.Run(() => Services.Engine.RestoreTouchedOriginalsAsync(scope.Token, scope.Output), scope.Token).ConfigureAwait(true));
+            if (!IsDryRun)
+            {
+                scope.Report(null, "Reading every restored setting back");
+                differences.AddRange(await Task.Run(() => Services.Engine.CompareWithOriginalAsync(true, scope.Token), scope.Token).ConfigureAwait(true));
+            }
+
+            await DetectAffectedAsync(AllItems.Where(i => i.IsAvailable).ToList()).ConfigureAwait(true);
+        }).ConfigureAwait(true);
+
+        UpdateAppliedCount();
+        RefreshLists();
+        if (!ok && summary.Results.Count == 0)
+        {
+            return;
+        }
+
+        if (!IsDryRun)
+        {
+            Services.Log.Info(differences.Count == 0
+                ? "Original state confirmed: every setting MixonTweaks changed reads back as it was originally."
+                : $"{differences.Count} setting(s) differ from the original state after the restore.");
+        }
+
+        await ShowSummaryAsync(summary, false, differences).ConfigureAwait(true);
+    }
+
+    /// <summary>Reverts the tweaks applied by the last batch.</summary>
+    public async Task RevertLastBatchAsync()
+    {
+        var tweaks = Services.Batch.LastBatchToRevert();
+        if (tweaks.Count == 0)
+        {
+            Dialogs.Info("Revert last batch", "The last batch did not apply anything that can still be reverted.");
+            return;
+        }
+
+        var items = tweaks.Select(t => FindItem(t.Id)).OfType<TweakItemViewModel>().ToList();
+        if (!IsDryRun && !Dialogs.Confirm("Revert last batch", $"{items.Count} tweak(s) applied in the last batch will be reverted to their saved values.", "Revert", new[] { new DialogSection("Tweaks", null, items.Select(i => i.Name).ToList()) }))
+        {
+            return;
+        }
+
+        await RunBatchAsync(items, BatchKind.Revert, confirmed: true).ConfigureAwait(true);
+    }
+
+    /// <summary>Resets every applied tweak to the documented Windows default.</summary>
+    public async Task ResetAllToWindowsDefaultsAsync()
+    {
+        var applied = AllItems.Where(i => i.IsAvailable && (i.IsApplied || i.Status.Kind == TweakStatusKind.Partial)).ToList();
+        if (applied.Count == 0)
+        {
+            Dialogs.Info("Reset to Windows defaults", "No tweak is applied on this PC.");
+            return;
+        }
+
+        await RunBatchAsync(applied, BatchKind.ResetToDefaults, confirmed: false).ConfigureAwait(true);
+    }
+
+    private bool ConfirmIrreversible(IReadOnlyList<TweakItemViewModel> batch)
+    {
+        var irreversible = batch.Where(i => i.Definition.IrreversibleReason is not null && !i.IsApplied).ToList();
+        if (irreversible.Count == 0 || IsDryRun)
+        {
+            return true;
+        }
+
+        return Dialogs.Confirm(
+            "Changes that may not be reversible",
+            $"{irreversible.Count} selected tweak(s) may not be fully reversible. Read why before you continue:",
+            "I understand, apply",
+            irreversible.Select(i => new DialogSection(i.Name, i.Definition.IrreversibleReason, Array.Empty<string>())).ToList());
     }
 
     private bool CheckExclusiveConflicts(IReadOnlyList<TweakItemViewModel> batch)
@@ -416,10 +649,14 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
             sections);
     }
 
-    /// <summary>Creates a restore point before the first change of a session (when enabled in Settings).</summary>
+    /// <summary>
+    /// Creates a restore point before every batch that changes something (when enabled in Settings). The
+    /// 24-hour limit of Windows is lifted for this. When the user chose to continue without System
+    /// Protection, they are not asked again in this session.
+    /// </summary>
     private async Task<bool> EnsureRestorePointAsync(OperationScope scope)
     {
-        if (_restorePointHandled || !Services.Settings.CreateRestorePoint)
+        if (_restorePointSkipped || !Services.Settings.CreateRestorePoint)
         {
             return true;
         }
@@ -428,7 +665,6 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         var (outcome, message) = await Services.RestorePoints.CreateAsync("MixonTweaks: before changes", false, scope.Token).ConfigureAwait(true);
         if (outcome == RestorePointOutcome.Created)
         {
-            _restorePointHandled = true;
             return true;
         }
 
@@ -440,7 +676,7 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
                 new DialogButton("Cancel", DialogService.Cancel, false, true));
             if (choice == "skip")
             {
-                _restorePointHandled = true;
+                _restorePointSkipped = true;
                 return true;
             }
 
@@ -453,14 +689,13 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
             (outcome, message) = await Services.RestorePoints.CreateAsync("MixonTweaks: before changes", true, scope.Token).ConfigureAwait(true);
             if (outcome == RestorePointOutcome.Created)
             {
-                _restorePointHandled = true;
                 return true;
             }
         }
 
         Services.Log.Warn($"Restore point not created: {message}");
         var go = Dialogs.Confirm("Restore point", $"The restore point could not be created:\n{message}\n\nContinue without a restore point? The original values are still backed up by MixonTweaks.", "Continue");
-        _restorePointHandled = go;
+        _restorePointSkipped = go;
         return go;
     }
 
@@ -504,16 +739,32 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         RefreshLists();
     }
 
-    private async Task ShowSummaryAsync(BatchSummary summary, bool single)
+    private async Task ShowSummaryAsync(BatchSummary summary, bool single, IReadOnlyList<string>? differences = null)
     {
-        var verb = summary.IsApply ? "applied" : "reverted";
+        if (summary.DryRun)
+        {
+            var planned = summary.Results.SelectMany(r => r.Planned.Select(p => $"{r.TweakName}: {p}")).ToList();
+            Dialogs.Info(
+                "Preview (dry run)",
+                planned.Count == 0 ? "Nothing would change." : $"{planned.Count} change(s) would be made. Nothing was changed. Turn off \"Preview only\" to make them.",
+                planned.Count == 0 ? null : new[] { new DialogSection("Planned changes", null, planned) });
+            return;
+        }
+
+        var verb = summary.Kind switch
+        {
+            BatchKind.Apply => "applied",
+            BatchKind.ResetToDefaults => "reset",
+            _ => "reverted",
+        };
         var restart = summary.Restart;
         if (restart > PendingRestart)
         {
             PendingRestart = restart;
         }
 
-        if (single && summary.Failed == 0 && !summary.Cancelled)
+        var notStuck = summary.Results.SelectMany(r => r.NotStuck.Select(n => $"{r.TweakName}: {n}")).ToList();
+        if (single && summary.Failed == 0 && !summary.Cancelled && notStuck.Count == 0)
         {
             var result = summary.Results.FirstOrDefault();
             if (result?.Outcome == OperationOutcome.Skipped)
@@ -529,6 +780,18 @@ public sealed partial class MainViewModel : ObservableObject, IShellHost
         if (failed.Count > 0)
         {
             sections.Add(new DialogSection($"Failed ({failed.Count})", "These were rolled back to their previous state.", failed.Select(r => $"{r.TweakName}: {r.Message}").ToList()));
+        }
+
+        if (notStuck.Count > 0)
+        {
+            sections.Add(new DialogSection($"Did not stick ({notStuck.Count})", "These were changed, but read back different right away: Group Policy, a driver or OEM software sets them. They are not wrong, they just have no effect on this PC.", notStuck));
+        }
+
+        if (differences is not null)
+        {
+            sections.Add(differences.Count == 0
+                ? new DialogSection("Verified", "Every setting MixonTweaks changed reads back exactly as it was before.", Array.Empty<string>())
+                : new DialogSection($"Differs from the original ({differences.Count})", "These settings read back different from the recorded original (something else changed them, or they need a restart).", differences));
         }
 
         var skipped = summary.Results.Where(r => r.Outcome == OperationOutcome.Skipped).ToList();

@@ -56,15 +56,20 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void WaitAndClose()
+    /// <summary>Closes the window once the cancelled operation has finished its roll back (at most 30 seconds).</summary>
+    private void WaitAndClose()
     {
         var until = DateTime.UtcNow.AddSeconds(30);
-        while (_model.IsBusy && DateTime.UtcNow < until)
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        timer.Tick += (_, _) =>
         {
-            await Task.Delay(200).ConfigureAwait(true);
-        }
-
-        Close();
+            if (!_model.IsBusy || DateTime.UtcNow >= until)
+            {
+                timer.Stop();
+                Close();
+            }
+        };
+        timer.Start();
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

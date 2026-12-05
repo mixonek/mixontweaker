@@ -138,6 +138,20 @@ public sealed class TweakDefinition
 
     public required IReadOnlyList<TweakAction> Actions { get; init; }
 
+    /// <summary>Set when part of the change cannot be undone automatically (explains why).</summary>
+    public string? Irreversible { get; init; }
+
+    /// <summary>
+    /// Why this tweak may not be fully reversible, or null. Removed apps without a Microsoft Store listing
+    /// can only be re-registered while Windows still has their files.
+    /// </summary>
+    public string? IrreversibleReason => Irreversible
+        ?? (Actions.OfType<Actions.AppxRemoveAction>().Any(a => a.StoreProductId is null)
+            ? "This app has no Microsoft Store listing. Revert can re-register it only while Windows still keeps its files (removed for the current user only); after removal for all users it cannot be reinstalled automatically."
+            : null);
+
+    public bool IsIrreversible => IrreversibleReason is not null;
+
     public bool RequiresRestart => Restart is RestartKind.Reboot or RestartKind.SignOut;
 
     public string CompatibilityText

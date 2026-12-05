@@ -466,6 +466,29 @@
                 <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Message, Converter={StaticResource HasValueToVis}}">
                     <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Body}" Foreground="{StaticResource B.Text}" />
                 </Border>
+
+                <TextBlock Text="Undo and restore" Style="{StaticResource Text.Section}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="{Binding OriginalStateText}" Style="{StaticResource Text.Body}" Margin="0,0,0,10" />
+                        <WrapPanel>
+                            <Button Content="Restore my original state" Style="{StaticResource Button.Primary}" Command="{Binding RestoreOriginalCommand}" Margin="0,0,8,6"
+                                    ToolTip="Puts every setting MixonTweaks changed back to the value it had before, then reads each one back to confirm it." />
+                            <Button Content="Revert last batch" Command="{Binding RevertLastBatchCommand}" Margin="0,0,8,6"
+                                    ToolTip="Reverts only the tweaks applied by the last Apply." />
+                            <Button Content="Reset to Windows defaults" Command="{Binding ResetDefaultsCommand}" Margin="0,0,8,6"
+                                    ToolTip="Sets applied tweaks to the documented Windows default instead of your saved values. Use it when no saved value exists." />
+                            <Button Content="Export backups" Command="{Binding ExportBackupsCommand}" Margin="0,0,8,6"
+                                    ToolTip="Saves all backups and the original state as a zip file." />
+                            <Button Content="Import backups" Command="{Binding ImportBackupsCommand}" Margin="0,0,8,6"
+                                    ToolTip="Adds backups from a zip file made by Export backups. Existing originals are kept." />
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Revert always uses a saved value (the one from right before the change, or the original state recorded on the first start). It never guesses a default. Reset to Windows defaults is separate on purpose." />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Presets" Style="{StaticResource Text.Section}" Margin="0,0,0,8" />
                 <ItemsControl ItemsSource="{Binding Cards}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

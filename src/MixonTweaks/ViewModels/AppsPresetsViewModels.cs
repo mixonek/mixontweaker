@@ -2,6 +2,7 @@ using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using MixonTweaks.Core.Engine;
 using MixonTweaks.Core.Services;
 using MixonTweaks.Tweaks;
 
@@ -252,6 +253,105 @@ public sealed partial class PresetsViewModel : PageViewModel
 
     public IReadOnlyList<PresetCardViewModel> Cards { get; }
 
+    public string OriginalStateText
+    {
+        get
+        {
+            var original = Main.Services.Engine.Original;
+            var backups = Main.Services.Backups.All.Count;
+            var recorded = original.CreatedUtc is { } created
+                ? $"Original state recorded on {created.ToLocalTime():d} ({original.Count} settings{(original.IsComplete ? string.Empty : ", still recording")})."
+                : "The original state is being recorded.";
+            return $"{recorded} MixonTweaks has changed {original.Touched.Count} of them; {backups} tweak(s) have a backup of the value before the change.";
+        }
+    }
+
+    protected override Task LoadAsync()
+    {
+        OnPropertyChanged(nameof(OriginalStateText));
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task RestoreOriginalAsync()
+    {
+        await Main.RestoreOriginalStateAsync().ConfigureAwait(true);
+        OnPropertyChanged(nameof(OriginalStateText));
+    }
+
+    [RelayCommand]
+    private async Task RevertLastBatchAsync()
+    {
+        await Main.RevertLastBatchAsync().ConfigureAwait(true);
+        OnPropertyChanged(nameof(OriginalStateText));
+    }
+
+    [RelayCommand]
+    private async Task ResetDefaultsAsync()
+    {
+        await Main.ResetAllToWindowsDefaultsAsync().ConfigureAwait(true);
+        OnPropertyChanged(nameof(OriginalStateText));
+    }
+
+    [RelayCommand]
+    private void ExportBackups()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export backups",
+            Filter = "MixonTweaks backup (*.zip)|*.zip",
+            FileName = $"mixontweaks-backup_{DateTime.Now:yyyy-MM-dd_HH-mm}.zip",
+            InitialDirectory = Main.Services.Folders.Exports,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            Main.Services.Engine.Original.Save();
+            var count = BackupArchive.Export(Main.Services.Backups.Directory, dialog.FileName, Main.Services.Profile.Build);
+            Main.Services.Log.Info($"{count} backup file(s) exported to {dialog.FileName}");
+            Message = $"{count} backup file(s) exported to {dialog.FileName}. Keep this file to restore your PC after reinstalling MixonTweaks.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Main.Services.Log.Error("Backup export failed", ex);
+            Message = $"Export failed: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportBackupsAsync()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import backups",
+            Filter = "MixonTweaks backup (*.zip)|*.zip",
+            InitialDirectory = Main.Services.Folders.Exports,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = BackupArchive.Import(dialog.FileName, Main.Services.Backups.Directory, Main.Services.Engine.Original);
+            Main.Services.Backups.Reload();
+            Main.Services.Log.Info($"Backups imported from {dialog.FileName}: {result.Added} added, {result.Replaced} replaced by older originals, {result.OriginalEntries} original-state entries added.");
+            Message = $"Imported: {result.Added} file(s) added, {result.Replaced} backup(s) replaced by older originals, {result.OriginalEntries} original setting(s) added.";
+            OnPropertyChanged(nameof(OriginalStateText));
+            await Main.DetectAllAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException)
+        {
+            Main.Services.Log.Error("Backup import failed", ex);
+            Message = $"Import failed: {ex.Message}";
+        }
+    }
+
     [RelayCommand]
     private void Select(PresetCardViewModel? card)
     {
@@ -285,14 +385,8 @@ public sealed partial class PresetsViewModel : PageViewModel
 
         if (card.RevertsEverything)
         {
-            var withBackup = Main.AllItems.Where(i => Main.Services.Backups.Has(i.Id)).ToList();
-            if (withBackup.Count == 0)
-            {
-                Main.Dialogs.Info(card.Name, "No tweak applied by MixonTweaks was found on this PC, so there is nothing to revert.");
-                return;
-            }
-
-            await Main.ApplyTweaksAsync(withBackup, false).ConfigureAwait(true);
+            await Main.RestoreOriginalStateAsync().ConfigureAwait(true);
+            OnPropertyChanged(nameof(OriginalStateText));
             return;
         }
 

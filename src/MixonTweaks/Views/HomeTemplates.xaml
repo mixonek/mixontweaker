@@ -98,7 +98,7 @@
                 <Border Style="{StaticResource Card}" Margin="0,0,0,20">
                     <StackPanel>
                         <CheckBox IsChecked="{Binding CreateRestorePoint}" Margin="0,0,0,4">
-                            <TextBlock Text="Create a System Restore point before the first change in each session" TextWrapping="Wrap" />
+                            <TextBlock Text="Create a System Restore point before every batch of changes" TextWrapping="Wrap" />
                         </CheckBox>
                         <TextBlock Text="Independent of this, MixonTweaks always saves the original value of everything it changes." Style="{StaticResource Text.Small}" Margin="26,0,0,12" />
 
