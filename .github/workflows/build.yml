@@ -27,9 +27,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MixonTweaks
-          path: |
-            MixonTweaks.zip
-            MixonTweaks-light.zip
+          path: MixonTweaks.zip
 
       - name: Publish the download on the Releases page
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -39,6 +37,6 @@ jobs:
         run: |
           gh release delete latest --cleanup-tag --yes 2>$null
           $global:LASTEXITCODE = 0
-          gh release create latest MixonTweaks.zip MixonTweaks-light.zip `
+          gh release create latest MixonTweaks.zip `
             --target $env:GITHUB_SHA --title "MixonTweaks" --latest `
-            --notes "MixonTweaks.zip: works out of the box (about 60 MB). MixonTweaks-light.zip: small download, needs the free Microsoft .NET 8 Desktop Runtime (x64). Extract the zip and run MixonTweaks.exe as administrator."
+            --notes "Extract MixonTweaks.zip and run MixonTweaks.exe as administrator. Nothing else has to be installed."

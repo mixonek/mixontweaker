@@ -2,15 +2,27 @@
 bin/
 obj/
 artifacts/
+publish/
 TestResults/
 
 # Packages made by build.bat
 /MixonTweaks/
 /MixonTweaks.zip
-/MixonTweaks-light.zip
 
-# Data folder created next to the exe when running from the repo
+# Data the app writes (normally under %LOCALAPPDATA%\MixonTweaks; never commit it)
 MixonTweaksFiles/
+backups/
+logs/
+*.log
+mixontweaks-backups*.zip
+
+# Secrets and local configuration
+.env
+.env.*
+secrets.json
+appsettings.*.local.json
+*.pfx
+*.snk
 
 # IDE files
 .vs/
