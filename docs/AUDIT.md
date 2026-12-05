@@ -132,13 +132,81 @@ Severity: **C** critical (user-visible failure), **H** high, **M** medium, **L**
 | 22 | L | The light (runtime-dependent) build was a second download to maintain; removed by request. | `build.bat`, workflow |
 | 23 | L | "Classic S3 sleep" is offered on laptops that do not use Modern Standby (where it does nothing) and can remove sleep entirely on firmware without S3. | `LaptopTweaks` |
 | 24 | L | The .NET analyzers run only at their default level. | csproj |
-
 | 25 | L | `MainWindow.WaitAndClose` is an `async void` method that is not an event handler. | `MainWindow.xaml.cs` |
 
 No empty `catch {}` blocks or `.Result`/`.Wait()` calls were found. The typed catches that return
 "not found" (task scheduler, PATH probing, WMI date parsing) translate an expected condition and are kept.
 
-## 4. Plan
+## 4. Status
 
-The fixes for every item above are listed in [CHANGELOG.md](CHANGELOG.md). Security notes are in
+All 25 items are fixed. The fix for each one is listed in [CHANGELOG.md](CHANGELOG.md), under the
+same number. Security notes, including every action that can reach the network, are in
 [SECURITY.md](SECURITY.md).
+
+The engine is covered by 133 unit tests that run on fakes of the registry, services, scheduled
+tasks, apps, power plans and commands. They cannot show how a real Windows build reacts, so the
+manual tests below are still needed before a release.
+
+## 5. Manual test plan
+
+### Virtual machines
+
+Run on clean VMs with a checkpoint taken before the first start:
+
+| VM | Edition | Device |
+|----|---------|--------|
+| Windows 10 22H2 | Home | desktop |
+| Windows 10 22H2 | Pro | desktop |
+| Windows 11 21H2 (22000) | Pro | desktop |
+| Windows 11 23H2 (22631) | Home | desktop |
+| Windows 11 24H2 (26100) | Pro | desktop |
+
+On each VM:
+
+1. Start the program from the zip (not extracted) and confirm the UAC prompt. Check that
+   `%LOCALAPPDATA%\MixonTweaks` is created and the exe folder stays empty.
+2. Export `reg export HKLM\SOFTWARE`, `HKLM\SYSTEM\CurrentControlSet` and `HKCU` before any change.
+3. Apply each preset with **Preview only** on: nothing may change (compare the exports).
+4. Apply **Safe / Recommended**, then **Competitive**. Reboot. Every card must show Applied, and the
+   summary must list nothing as "did not stick".
+5. Close the program, move the exe to another folder, start it again and use **Restore my original
+   state**. Reboot and export the registry again: the three exports must match the first ones
+   except for values Windows changes on its own (timestamps, MRU lists, counters).
+6. Apply a batch and turn the VM off during it (hard power off). On the next start the program
+   must offer to finish or roll back the batch; both must leave a consistent state.
+7. Apply a batch, press **Cancel** in the middle: the steps already done must be rolled back.
+8. Change the Windows display language (for example to Polish or German) and repeat step 4:
+   detection must show the same statuses.
+9. **Reset to Windows defaults** on a few tweaks: the values must match a clean install.
+10. Check that a System Restore point is created before every batch (System Protection must be on).
+
+### Laptops
+
+Use at least one laptop with Modern Standby and one with S3 sleep, ideally one with two GPUs
+(Intel or AMD integrated plus NVIDIA or AMD dedicated).
+
+1. The Laptop page is shown and the High / Ultimate Performance plans are not offered.
+2. Apply **Laptop Balanced**, reboot, then check:
+   - Battery: the percentage and the battery flyout work; the battery report runs.
+   - Sleep: closing the lid sleeps the laptop and opening it wakes it; Start > Power > Sleep works.
+   - Hibernate at critical battery still works (Settings > Power, or `powercfg /a`).
+   - Wi-Fi connects and reconnects after sleep; Bluetooth devices pair and reconnect.
+   - Brightness keys and the brightness slider work; adaptive brightness can still be set.
+   - The touchpad (gestures, tapping, scrolling) and the touchscreen and pen, if present, work.
+   - Fn keys, keyboard backlight and the OEM app's fan or performance modes work.
+   - Windows Hello face or fingerprint sign-in works.
+3. **Latency & Timing > Run a game on the high-performance GPU**: pick a game exe and check in
+   Task Manager (GPU engine column) that it runs on the dedicated GPU.
+4. **Restore my original state**, then repeat step 2.
+
+### Measuring FPS and latency
+
+Measure before and after each preset, with the same game, scene, resolution and settings, after a
+reboot, on mains power for laptops, with at least three runs of 60 seconds each.
+
+- **PresentMon** (or **CapFrameX**, which uses it): average FPS, 1% and 0.1% low FPS, frame time
+  variance, and "Display latency" / "Click to photon" where the GPU driver reports it.
+- Compare the median of the runs. Differences under about 2-3% are measurement noise.
+- On laptops also log CPU and GPU power and clocks (HWiNFO): a lower GPU power limit after a
+  change is a sign that the CPU took the shared power budget.
+- Treat a tweak as Effective only when it shows a repeatable gain; update its rating otherwise.

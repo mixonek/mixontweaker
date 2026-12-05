@@ -35,7 +35,8 @@ HOW TO USE
   on laptops). High-risk tweaks ask for confirmation and list their changes
   before they are applied.
 - Performance tweaks are rated Effective, Situational, Placebo or Harmful,
-  with a note on what they really do. No preset uses placebo or harmful ones.
+  with a note on what they really do. No preset uses harmful ones, and the
+  performance presets use no placebo ones.
 - "Preview only" in the bottom bar shows what would change without changing
   anything.
 - The search box at the top searches every category. Filters for status,
